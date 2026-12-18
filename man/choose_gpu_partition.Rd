@@ -10,21 +10,36 @@ choose_gpu_partition()
 Character string: \code{"gpu-a100"} or \code{"gpu-v100"}.
 }
 \description{
-Dynamically selects between \code{gpu-a100} and \code{gpu-v100} partitions based on
-current queue backlog and node availability. A100 GPUs are ~2.5x faster
-than V100 for ML workloads (e.g., CellBender), so A100 is preferred unless
-the V100 queue is significantly shorter.
+Picks \code{gpu-a100} or \code{gpu-v100} for one job from the current queue backlog and
+node availability. Each job must name a single partition: the cluster
+rejects \verb{--partition=gpu-a100,gpu-v100} ("Submitting to multiple partitions
+simultaneously is not allowed"), so a chooser like this is the only way to
+use both. A100 is preferred unless the V100 queue is much shorter.
 }
 \details{
 The selection algorithm:
 \enumerate{
-\item Query \code{sinfo} for available/mixed nodes per partition
-\item Query \code{squeue} for pending jobs per partition
+\item Query \code{sinfo} for idle or mixed nodes per partition
+\item Query \code{squeue} for pending jobs per partition, cluster-wide
 \item Compute queue density (pending jobs / available nodes)
 \item Prefer A100 if its effective wait (density / 2.5) <= V100 density * 1.2
 }
 
-Falls back to \code{"gpu-a100"} if partition info cannot be queried.
+If \code{sinfo} or \code{squeue} cannot be read, it warns and returns \code{"gpu-a100"}.
+It used to do that silently (#46).
+
+\strong{Whether it helps is unproven (#46).} Measured on gemini, 2026-07 to
+2026-12: DCD's CellBender jobs, placed by this logic (DCD carries a copy),
+went 132 to V100 (2026-09/10) and 24 to A100 (2026-11/12). On V100 they ran a
+median 27.7 min against 6.4 min on A100 (about 4x, on different libraries),
+and waited a median 260 min against 49 min, on different dates. None of them
+had an A100 job of ours submitted within an hour to compare against. One
+other July batch of CellBender jobs, of unrecorded origin, did: its 19 V100
+jobs started a median 23 min sooner than our A100 jobs of the same hour,
+about what the slower GPU then takes back. Because one snapshot decides a
+whole batch, each batch went entirely to one partition. That is too little
+to retune the 2.5 / 1.2 weights or to retire the chooser, so its behaviour is
+unchanged; pass \code{partition} to \code{\link[=run_singularity_job]{run_singularity_job()}} to pin one.
 }
 \note{
 Only available on Gemini cluster. Apollo does not have GPUs.
