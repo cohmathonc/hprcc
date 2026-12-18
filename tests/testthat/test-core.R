@@ -240,3 +240,29 @@ test_that("nf_workdir is a sibling of the run dir, not a child", {
         expect_false(grepl("nf-core", nf_workdir(), fixed = TRUE))
     })
 })
+
+# ---------------------------------------------------------------------------
+# Default container image (#35)
+# ---------------------------------------------------------------------------
+
+test_that("the default image is rbiocverse when the cluster has it", {
+    # Gemini's rbioc directory holds both names for 3.22; they are distinct
+    # images, and rbiocverse is the current standard.
+    dir <- withr::local_tempdir()
+    file.create(file.path(dir, c("rbiocverse_3.22.sif", "vscode-rbioc_3.22.sif")))
+    expect_equal(hprcc:::rbioc_image(dir, "3.22"),
+                 file.path(dir, "rbiocverse_3.22.sif"))
+})
+
+test_that("a version with only the legacy image still resolves to it", {
+    # Gemini has only vscode-rbioc for 3.17-3.19.
+    dir <- withr::local_tempdir()
+    file.create(file.path(dir, "vscode-rbioc_3.19.sif"))
+    expect_equal(hprcc:::rbioc_image(dir, "3.19"),
+                 file.path(dir, "vscode-rbioc_3.19.sif"))
+})
+
+test_that("a missing image warns instead of passing silently", {
+    dir <- withr::local_tempdir()
+    expect_warning(hprcc:::rbioc_image(dir, "9.99"), "No R/Bioconductor image")
+})

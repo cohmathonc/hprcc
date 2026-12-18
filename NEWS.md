@@ -1,3 +1,16 @@
+# hprcc (development version)
+
+## The default worker image is rbiocverse (#35)
+
+On apollo and gemini, with no `hprcc.singularity_container` option and no
+`SINGULARITY_CONTAINER`, the worker image is now
+`rbiocverse_$BIOCONDUCTOR_VERSION.sif`, the current standard image. It used to
+be `vscode-rbioc_$BIOCONDUCTOR_VERSION.sif`, a distinct and older image, so
+projects had to override the container to get the standard environment. The
+legacy name remains the fallback for versions with no rbiocverse image
+(3.17-3.19 on gemini), and a version with neither now warns. The option and
+environment variable keep their precedence.
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)
