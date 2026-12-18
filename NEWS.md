@@ -1,3 +1,24 @@
+# hprcc 0.4.1
+
+## `choose_gpu_partition()` warns when it cannot compare queues (#46)
+
+If `sinfo` or `squeue` failed, it returned `"gpu-a100"` without a word, so a
+fallback looked exactly like a decision. It now warns, naming the command that
+failed, before falling back. A non-zero exit counts as a failure; an empty
+pending queue does not.
+
+Its choice is otherwise unchanged. Six months of our GPU jobs (sacct) were too
+thin to judge it: the jobs it routed never overlapped in time with our own A100
+jobs, so there is nothing like-for-like to compare. See `?choose_gpu_partition`
+for the measurements.
+
+## `gpu_medium` and `gpu_large` can start workers (#46)
+
+Both tiers named the partition `"gpu-a100,gpu-v100"`, which gemini rejects
+("Submitting to multiple partitions simultaneously is not allowed"), so neither
+could ever start a worker; sacct shows none did between 2026-06 and 2026-12. They
+now use `gpu-a100`.
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)
