@@ -51,8 +51,8 @@ worker gets a \code{seconds_wall} guard (see \code{\link[=create_controller]{cre
 
 \item{crashes_max}{Times a crashed worker is retried. Defaults to \code{2L}.}
 
-\item{seconds_idle}{Seconds a pooled worker waits for a new target before
-exiting. Defaults to \code{30L}.}
+\item{seconds_idle}{Seconds a worker waits for a target before exiting.
+Defaults to \code{30L}; it matters most with \code{tasks_max > 1}.}
 
 \item{seconds_wall}{Soft wall time in seconds, after which a worker takes no
 new targets. Defaults to \code{Inf} with \code{tasks_max = 1}, and a third of the

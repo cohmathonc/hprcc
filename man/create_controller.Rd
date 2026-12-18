@@ -54,8 +54,9 @@ single target comes close to the walltime. A worker with \code{tasks_max > 1}
 gets a \code{seconds_wall} guard by default, so it cannot start a target late
 enough to be killed by the walltime (see \code{seconds_wall}).}
 
-\item{seconds_idle}{Seconds a worker waits for a new target before exiting.
-Only matters when \code{tasks_max > 1}. Defaults to \code{30L}.}
+\item{seconds_idle}{Seconds a worker waits for a target before exiting.
+Defaults to \code{30L}. It matters most with \code{tasks_max > 1}; with one task per
+worker it only bounds how long a worker that got no target lingers.}
 
 \item{seconds_wall}{Soft wall time in seconds: after this, a worker takes no
 new targets. \code{NULL} (the default) means \code{Inf} when \code{tasks_max = 1}, and a

@@ -119,8 +119,9 @@ get_cluster <- function() {
 #'   single target comes close to the walltime. A worker with `tasks_max > 1`
 #'   gets a `seconds_wall` guard by default, so it cannot start a target late
 #'   enough to be killed by the walltime (see `seconds_wall`).
-#' @param seconds_idle Seconds a worker waits for a new target before exiting.
-#'   Only matters when `tasks_max > 1`. Defaults to `30L`.
+#' @param seconds_idle Seconds a worker waits for a target before exiting.
+#'   Defaults to `30L`. It matters most with `tasks_max > 1`; with one task per
+#'   worker it only bounds how long a worker that got no target lingers.
 #' @param seconds_wall Soft wall time in seconds: after this, a worker takes no
 #'   new targets. `NULL` (the default) means `Inf` when `tasks_max = 1`, and a
 #'   third of the walltime when `tasks_max > 1`. The soft wall is checked when a
@@ -273,8 +274,8 @@ create_controller <- function(
 #'   be killed part-way through. Raise it only for many short targets. A pooled
 #'   worker gets a `seconds_wall` guard (see [create_controller()]).
 #' @param crashes_max Times a crashed worker is retried. Defaults to `2L`.
-#' @param seconds_idle Seconds a pooled worker waits for a new target before
-#'   exiting. Defaults to `30L`.
+#' @param seconds_idle Seconds a worker waits for a target before exiting.
+#'   Defaults to `30L`; it matters most with `tasks_max > 1`.
 #' @param seconds_wall Soft wall time in seconds, after which a worker takes no
 #'   new targets. Defaults to `Inf` with `tasks_max = 1`, and a third of the
 #'   walltime with `tasks_max > 1`. It is never inherited from the controller
