@@ -2,92 +2,119 @@
 % Please edit documentation in R/functions.R
 \name{add_controller}
 \alias{add_controller}
-\title{Add a Custom Controller to the Existing Controller Group}
+\title{Add a Custom Controller, or Override a Preset Tier}
 \usage{
 add_controller(
   name,
-  slurm_cpus,
-  slurm_mem_gigabytes,
-  slurm_walltime_minutes = 720L,
-  slurm_workers = 350L,
-  slurm_partition = default_partition(),
-  tasks_max = 1L,
-  crashes_max = 2L
+  slurm_cpus = NULL,
+  slurm_mem_gigabytes = NULL,
+  slurm_walltime_minutes = NULL,
+  slurm_workers = NULL,
+  slurm_partition = NULL,
+  tasks_max = NULL,
+  crashes_max = NULL,
+  seconds_idle = NULL,
+  seconds_wall = NULL,
+  replace = FALSE
 )
 }
 \arguments{
-\item{name}{A unique identifier for the controller. Must not conflict with
-existing controller names.}
+\item{name}{Controller name. Use it in a target with
+\code{resources = tar_resources(crew = tar_resources_crew(controller = name))},
+or with the \code{tar_resources} object this function returns.}
 
-\item{slurm_cpus}{Number of CPU cores allocated to each task.}
+\item{slurm_cpus}{CPUs per worker. Required for a new controller.}
 
-\item{slurm_mem_gigabytes}{Memory allocated to each task, in gigabytes.}
+\item{slurm_mem_gigabytes}{Memory per worker, in GB. Required for a new
+controller.}
 
-\item{slurm_walltime_minutes}{Maximum allowed execution time per task, in
-minutes. Defaults to 720 (12 hours).}
+\item{slurm_walltime_minutes}{Walltime per worker, in minutes. Defaults to
+720 (12 hours) for a new controller. Size it from your targets' measured
+runtimes (for example \code{targets::tar_meta(fields = seconds)}): SLURM reserves
+the whole walltime for every worker.}
 
 \item{slurm_workers}{Maximum number of workers this controller runs at once.
-Defaults to \code{350L}, matching \code{\link[=create_controller]{create_controller()}}. Lower it to limit how
-many SLURM jobs one controller submits in a burst (#36).}
+Defaults to \code{350L}. Lower it to limit how many SLURM jobs one controller
+submits in a burst (#36). With \code{tasks_max > 1}, it is also what makes
+workers share targets: crew launches one worker per waiting target, up to
+this cap.}
 
-\item{slurm_partition}{SLURM partition for job submission. Defaults to the
-cluster's default partition. See \link[=package-options]{package options}.}
+\item{slurm_partition}{SLURM partition. Defaults to the cluster's default
+partition. See \link[=package-options]{package options}.}
 
-\item{tasks_max}{Number of targets a single worker will run before exiting.
-Defaults to \code{1L}, matching \code{\link[=create_controller]{create_controller()}}. Leave it at the default
-unless you have a specific reason not to: with \code{crew}'s own default of
-\code{Inf}, a worker keeps accepting targets until it idles out or SLURM kills
-it at the walltime, so a long second task can be killed part-way through
-and discard its hours. This argument was missing until 0.2.2 - custom
-controllers inherited the safe default but could not override it, and the
-behaviour was undocumented here.}
+\item{tasks_max}{Number of targets a worker runs before exiting. Defaults to
+\code{1L}: a fresh R process per target, and the walltime is a per-target limit.
+With crew's own default of \code{Inf}, a worker kept accepting targets until it
+idled out or SLURM killed it at the walltime, so a long second target could
+be killed part-way through. Raise it only for many short targets. A pooled
+worker gets a \code{seconds_wall} guard (see \code{\link[=create_controller]{create_controller()}}).}
 
-\item{crashes_max}{Times a crashed worker is retried. Defaults to \code{2L},
-matching \code{\link[=create_controller]{create_controller()}}.}
+\item{crashes_max}{Times a crashed worker is retried. Defaults to \code{2L}.}
+
+\item{seconds_idle}{Seconds a worker waits for a target before exiting.
+Defaults to \code{30L}; it matters most with \code{tasks_max > 1}.}
+
+\item{seconds_wall}{Soft wall time in seconds, after which a worker takes no
+new targets. Defaults to \code{Inf} with \code{tasks_max = 1}, and a third of the
+walltime with \code{tasks_max > 1}. It is never inherited from the controller
+being replaced: it is recomputed from the new walltime and \code{tasks_max}.}
+
+\item{replace}{Logical. \code{FALSE} (the default) refuses a name that already
+exists. \code{TRUE} replaces that controller in place, and any argument you leave
+\code{NULL} keeps the replaced controller's value. Every target that names it,
+including through the exported preset objects such as \code{small}, then uses
+the new settings.}
 }
 \value{
-Invisibly returns a \code{tar_resources} object for the new controller,
-which can be used directly in \code{\link[targets:tar_target]{targets::tar_target()}} via the \code{resources}
-argument.
+Invisibly, a \code{tar_resources} object naming the controller, for the
+\code{resources} argument of \code{\link[targets:tar_target]{targets::tar_target()}}.
 }
 \description{
-Creates a custom SLURM controller and adds it to the existing
-\link[crew:crew_controller_group]{crew controller group}. This simplifies adding
-ad-hoc controllers for jobs with specific resource requirements that don't
-match the pre-defined controllers (tiny, small, medium, large, etc.).
+Builds a SLURM controller and adds it to the
+\link[crew:crew_controller_group]{crew controller group} that \strong{hprcc} sets up,
+or, with \code{replace = TRUE}, swaps out an existing one such as a preset tier.
 }
 \details{
-This function is useful when a project requires custom SLURM resource
-configurations beyond the pre-defined controllers. For example, a job might
-need more walltime but less memory than the standard \code{large_mem} controller.
+The preset tiers (\link{SLURM-Resource-Configurations}) are a convenience, not a
+catalogue. Use a preset when it fits. When a target needs something the
+presets don't offer, such as more hours, a different CPU/memory shape, or many
+short targets per worker, build a controller for it here rather than stretching
+a preset (#45).
 
-The function modifies the targets controller group in place by calling
-\code{\link[targets:tar_option_set]{targets::tar_option_set()}}. It must be called after loading the hprcc
-package (which sets up the default controller group) and before defining
-targets that use the custom controller.
+Call it in \verb{_targets.R} after \code{library(hprcc)}, which creates the controller
+group, and before the target list. It updates the group with
+\code{\link[targets:tar_option_set]{targets::tar_option_set()}}.
 }
 \examples{
 \dontrun{
 library(hprcc)
 library(targets)
 
-# Add a custom controller for long-running jobs
-singler_resources <- add_controller(
-    name = "singler",
-    slurm_cpus = 16L,
-    slurm_mem_gigabytes = 200L,
-    slurm_walltime_minutes = 720L,
-    slurm_partition = "bigmem"
+# A project-specific controller: 8 CPUs for 16 hours
+singler <- add_controller(
+    "singler",
+    slurm_cpus = 8L,
+    slurm_mem_gigabytes = 80L,
+    slurm_walltime_minutes = 960L
 )
+tar_target(labels, annotate_with_singler(sce), resources = singler)
 
-# Use in a target
-tar_target(
-    annotated_cells,
-    annotate_with_singler(sce),
-    resources = singler_resources
+# Override a preset's walltime. CPUs, memory and partition stay the
+# preset's, and `resources = small` picks up the change.
+add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)
+
+# Many short targets: let each worker run up to 50, with at most 20 workers
+quick <- add_controller(
+    "quick",
+    slurm_cpus = 2L,
+    slurm_mem_gigabytes = 8L,
+    slurm_walltime_minutes = 60L,
+    slurm_workers = 20L,
+    tasks_max = 50L
 )
 }
 }
 \seealso{
-\link{SLURM-Resource-Configurations} for pre-defined resource shortcuts.
+\link{SLURM-Resource-Configurations} for the preset tiers, and
+\code{\link[=slurm_tiers]{slurm_tiers()}} for the values in effect.
 }

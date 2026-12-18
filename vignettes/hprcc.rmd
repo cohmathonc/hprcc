@@ -41,11 +41,11 @@ tar_script({
         # Run locally in the main session
         tar_target(y1, 1 + 1, deployment = "main"),
         
-        # Run on a tiny node (2 cores, 8GB RAM, 1 hour)
+        # Run on a tiny node (2 cores, 8GB RAM, 30 minutes)
         tar_target(y2, expensive_calculation(y1), 
                   resources = tar_resources(crew = tar_resources_crew(controller = "tiny"))),
         
-        # Run on a small node (2 cores, 20GB RAM, 6 hours) - this is the default
+        # Run on a small node (2 cores, 20GB RAM, 2 hours) - this is the default
         tar_target(z, y1 + y2)
     )
 })
@@ -63,7 +63,7 @@ tar_script({
   list(
     # Load data - small controller is fine
     tar_target(counts, read_h5("data/counts.h5"),
-              resources = "small"),
+              resources = small),
               
     # Heavy processing needs more memory
     tar_target(seurat_obj, 
@@ -71,7 +71,7 @@ tar_script({
                 SCTransform() |>
                 RunPCA() |>
                 RunUMAP(),
-              resources = "large_mem")
+              resources = large_mem)
   )
 })
 ```
@@ -80,19 +80,32 @@ When you load **hprcc**, it automatically configures {targets} with SLURM-friend
 
 - Uses the fast "qs" storage format instead of "rds"
 - Minimizes network traffic by using worker-based storage/retrieval 
-- Sets up node controllers for different job sizes:
-  - `tiny`: 2 cores, 8GB RAM, 1 hour max 
-  - `small`: 2 cores, 20GB RAM, 6 hours max (default)
-  - `medium`: 4 cores, 40GB RAM, 6 hours max
-  - `large`: 8 cores, 80GB RAM, 6 hours max
-  - `xlarge`: 20 cores, 200GB RAM, 12 hours max
-  - `huge`: 40 cores, 200GB RAM, 2 hours max
-  - `large_mem`: 8 cores, 800GB RAM, 6 hours max (for memory-intensive jobs)
+- Sets up preset controllers (tiers) for common job shapes, from `tiny`
+  (2 cores, 8 GB, 30 minutes) through `large_mem_3x` (8 cores, 550 GB, 8 hours),
+  plus `long` and `extra_long` for targets that run for many hours. Call
+  `slurm_tiers()` for the full list with the values in effect on your cluster.
 
-On the Gemini cluster, GPU nodes are also available:
+## Presets or a custom controller
 
-  - `gpu_medium`: 4 cores, 60GB RAM, 2 hours max on A100/V100 GPUs
-  - `gpu_large`: 8 cores, 120GB RAM, 4 hours max on A100/V100 GPUs
+The presets are a convenience, not a catalogue. Use one when it fits. Every
+worker is a SLURM job that reserves its tier's whole walltime, so the presets'
+walltimes are kept close to what targets actually use (#45). When a target
+needs more hours, or a different shape, build a controller for it after
+`library(hprcc)` in `_targets.R`:
+
+```r
+# A project-specific controller
+singler <- add_controller("singler", slurm_cpus = 8L,
+                          slurm_mem_gigabytes = 80L,
+                          slurm_walltime_minutes = 960L)
+tar_target(labels, annotate(sce), resources = singler)
+
+# Or override a preset in place; unspecified settings keep the preset's values
+add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)
+```
+
+See `?add_controller` for `tasks_max`, `slurm_workers` and `seconds_idle`,
+which let a worker run many short targets in turn.
 
 # Logging and Utilities 
 

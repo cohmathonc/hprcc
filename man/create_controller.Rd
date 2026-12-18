@@ -12,7 +12,9 @@ create_controller(
   slurm_workers = 350L,
   slurm_partition = default_partition(),
   tasks_max = 1L,
-  crashes_max = 2L
+  crashes_max = 2L,
+  seconds_idle = 30L,
+  seconds_wall = NULL
 )
 }
 \arguments{
@@ -48,7 +50,21 @@ long-running SCTransform step ended \code{FAILED} rather than \code{COMPLETED}, 
 part-way through a second task.
 
 Raise it only for many short targets, where process startup dominates and no
-single target comes close to the walltime.
+single target comes close to the walltime. A worker with \code{tasks_max > 1}
+gets a \code{seconds_wall} guard by default, so it cannot start a target late
+enough to be killed by the walltime (see \code{seconds_wall}).}
+
+\item{seconds_idle}{Seconds a worker waits for a target before exiting.
+Defaults to \code{30L}. It matters most with \code{tasks_max > 1}; with one task per
+worker it only bounds how long a worker that got no target lingers.}
+
+\item{seconds_wall}{Soft wall time in seconds: after this, a worker takes no
+new targets. \code{NULL} (the default) means \code{Inf} when \code{tasks_max = 1}, and a
+third of the walltime when \code{tasks_max > 1}. The soft wall is checked when a
+target arrives, and that target still runs, so a worker can outlive it by
+two targets plus \code{seconds_idle}. A third of the walltime therefore keeps any
+target shorter than about a third of the walltime clear of SLURM's kill
+(#45).
 See \link[=package-options]{package options} for defaults.}
 }
 \value{

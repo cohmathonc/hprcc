@@ -27,24 +27,35 @@ with specific controller settings suitable for the respective task sizes.
 Call \code{\link[=slurm_tiers]{slurm_tiers()}} to see the values actually in effect on this cluster.
 The table below is the reference; \code{slurm_tiers()} reads the live controllers.
 
+The presets are a convenience, not a catalogue. Use one when it fits. When a
+target needs something else, such as more hours than its tier allows, build a
+controller for it with \code{\link[=add_controller]{add_controller()}}, or override a preset with
+\code{add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)}.
+
 The available configurations are:\tabular{lllll}{
    Job Type \tab CPUs \tab Memory (GB) \tab Time (minutes) \tab Partition \cr
-   tiny \tab 2 \tab 8 \tab 60 \tab compute \cr
-   small \tab 2 \tab 20 \tab 360 \tab compute \cr
-   medium \tab 4 \tab 40 \tab 360 \tab compute \cr
-   large \tab 8 \tab 80 \tab 360 \tab compute \cr
-   large_mem \tab 8 \tab 100 \tab 480 \tab compute \cr
-   large_mem_2x (b) \tab 8 \tab 250 / 200 \tab 720 \tab compute \cr
-   large_mem_3x (b) \tab 8 \tab 550 / 450 \tab 720 \tab compute \cr
+   tiny \tab 2 \tab 8 \tab 30 \tab compute \cr
+   small \tab 2 \tab 20 \tab 120 \tab compute \cr
+   medium \tab 4 \tab 40 \tab 120 \tab compute \cr
+   large \tab 8 \tab 80 \tab 120 \tab compute \cr
+   large_mem \tab 8 \tab 100 \tab 120 \tab compute \cr
+   large_mem_2x (b) \tab 8 \tab 250 / 200 \tab 480 \tab compute \cr
+   large_mem_3x (b) \tab 8 \tab 550 / 450 \tab 480 \tab compute \cr
    long \tab 4 \tab 100 \tab 1440 \tab compute \cr
    extra_long \tab 4 \tab 100 \tab 4320 \tab compute \cr
    large_mem_xl \tab 8 \tab 600 \tab 2160 \tab bigmem \cr
-   xlarge \tab 20 \tab 200 \tab 720 \tab compute \cr
-   huge \tab 40 \tab 200 \tab 720 \tab compute \cr
+   xlarge \tab 20 \tab 200 \tab 120 \tab compute \cr
+   huge \tab 40 \tab 200 \tab 120 \tab compute \cr
    gpu_medium (a) \tab 4 \tab 60 \tab 120 \tab gpu-a100,gpu-v100 \cr
    gpu_large (a) \tab 8 \tab 120 \tab 240 \tab gpu-a100,gpu-v100 \cr
 }
 
+
+Walltimes were sized from six months of measured crew workers (#45): every
+worker reserves its tier's whole walltime, so a 6 h ceiling on a tier whose
+targets take a minute reserved hundreds of times what was used. The general
+tiers are 2 h, the 250/550 GB tiers 8 h. A target that needs longer belongs
+on \code{long}, \code{extra_long} or a custom controller.
 
 (a) GPUs only available on \emph{Gemini}
 
@@ -54,7 +65,7 @@ at 239 GB that a 250 GB request would exclude); \code{large_mem_3x} is 550 GB /
 450 GB (apollo has only 10 nodes at >=488 GB).
 
 Use \code{large_mem_2x} up to ~250 GB, \code{large_mem_3x} up to ~550 GB, and \code{long} for targets that run
-more than 8 hours without needing much memory. \code{extra_long} is \code{long} with 3 days
+longer than their tier allows without needing much memory. \code{extra_long} is \code{long} with 3 days
 instead of 1, for single-threaded work whose runtime is not predictable from input
 size - reach for it when a target has been killed at \code{long}'s ceiling, or when the
 spread of observed runtimes puts the tail near 24h. Reserve \code{large_mem_xl} for work

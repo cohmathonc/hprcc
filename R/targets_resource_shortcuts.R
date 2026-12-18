@@ -7,24 +7,35 @@
 #' Call [slurm_tiers()] to see the values actually in effect on this cluster.
 #' The table below is the reference; `slurm_tiers()` reads the live controllers.
 #'
+#' The presets are a convenience, not a catalogue. Use one when it fits. When a
+#' target needs something else, such as more hours than its tier allows, build a
+#' controller for it with [add_controller()], or override a preset with
+#' `add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)`.
+#'
 #' The available configurations are:
 #'
 #' | Job Type          | CPUs | Memory (GB)          | Time (minutes)    | Partition        |
 #' |-------------------|------|---------------------|------------------|-----------------|
-#' | tiny              | 2    | 8                   | 60               | compute          |
-#' | small             | 2    | 20                  | 360              | compute          |
-#' | medium            | 4    | 40                  | 360              | compute          |
-#' | large             | 8    | 80                  | 360              | compute          |
-#' | large_mem         | 8    | 100                 | 480              | compute          |
-#' | large_mem_2x (b)   | 8    | 250 / 200           | 720              | compute          |
-#' | large_mem_3x (b)  | 8    | 550 / 450           | 720              | compute          |
+#' | tiny              | 2    | 8                   | 30               | compute          |
+#' | small             | 2    | 20                  | 120              | compute          |
+#' | medium            | 4    | 40                  | 120              | compute          |
+#' | large             | 8    | 80                  | 120              | compute          |
+#' | large_mem         | 8    | 100                 | 120              | compute          |
+#' | large_mem_2x (b)  | 8    | 250 / 200           | 480              | compute          |
+#' | large_mem_3x (b)  | 8    | 550 / 450           | 480              | compute          |
 #' | long              | 4    | 100                 | 1440             | compute          |
 #' | extra_long        | 4    | 100                 | 4320             | compute          |
 #' | large_mem_xl      | 8    | 600                 | 2160             | bigmem           |
-#' | xlarge            | 20   | 200                 | 720              | compute          |
-#' | huge              | 40   | 200                 | 720              | compute          |
+#' | xlarge            | 20   | 200                 | 120              | compute          |
+#' | huge              | 40   | 200                 | 120              | compute          |
 #' | gpu_medium (a)       | 4    | 60                  | 120              | gpu-a100,gpu-v100|
 #' | gpu_large (a)         | 8    | 120                 | 240              | gpu-a100,gpu-v100|
+#'
+#' Walltimes were sized from six months of measured crew workers (#45): every
+#' worker reserves its tier's whole walltime, so a 6 h ceiling on a tier whose
+#' targets take a minute reserved hundreds of times what was used. The general
+#' tiers are 2 h, the 250/550 GB tiers 8 h. A target that needs longer belongs
+#' on `long`, `extra_long` or a custom controller.
 #' 
 #' (a) GPUs only available on _Gemini_
 #'
@@ -34,7 +45,7 @@
 #' 450 GB (apollo has only 10 nodes at >=488 GB).
 #'
 #' Use `large_mem_2x` up to ~250 GB, `large_mem_3x` up to ~550 GB, and `long` for targets that run
-#' more than 8 hours without needing much memory. `extra_long` is `long` with 3 days
+#' longer than their tier allows without needing much memory. `extra_long` is `long` with 3 days
 #' instead of 1, for single-threaded work whose runtime is not predictable from input
 #' size - reach for it when a target has been killed at `long`'s ceiling, or when the
 #' spread of observed runtimes puts the tail near 24h. Reserve `large_mem_xl` for work
