@@ -123,28 +123,31 @@ run_slurm_job <- function(
 
     # 3. Fall back to the working-dir files
     if (file.exists(script_path) && !force_resubmit) {
-        slurm_files <- list.files(
-            working_dir, pattern = "^slurm-[0-9]+\\.out$", full.names = TRUE
-        )
-        if (length(slurm_files) > 0) {
-            existing_job_id <- max(
-                gsub(".*slurm-([0-9]+)\\.out", "\\1", slurm_files)
-            )
-            status <- check_slurm_status(existing_job_id)
+        existing_job_id <- latest_slurm_job_id(working_dir)
+        if (!is.na(existing_job_id)) {
+            # Confirmed, so a transient squeue/sacct blip does not read as a
+            # job SLURM has lost.
+            status <- check_slurm_status_confirmed(existing_job_id)
 
-            if (status %in% c("failed", "cancelled", "timeout")) {
+            if (status %in% slurm_failed_statuses) {
                 cli::cli_alert_warning(
                     "Previous job {existing_job_id} {status}, cleaning up..."
                 )
                 file.remove(script_path)
-                file.remove(slurm_files)
-            } else if (status %in% c("pending", "running", "submitted", "unknown")) {
+                file.remove(list.files(
+                    working_dir, pattern = "^slurm-[0-9]+\\.out$", full.names = TRUE
+                ))
+            } else if (status %in% c(slurm_active_statuses, "unknown")) {
+                # "unknown" is treated as live: resubmitting could duplicate a
+                # running job. get_result_path() aborts if it stays unknown.
                 cli::cli_alert_info("Job already submitted: {name}")
                 return(slurm_job_result(
                     script_path, existing_job_id, "already_submitted",
                     working_dir, resolved_completion
                 ))
             }
+            # "complete" without a completion file: the job exited 0 but did
+            # not produce its outputs, so resubmit below.
         } else {
             cli::cli_alert_warning("Stale script found for {name}, cleaning up...")
             file.remove(script_path)

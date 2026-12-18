@@ -11,9 +11,24 @@ check_slurm_status(job_id)
 }
 \value{
 Character string: one of \code{"pending"}, \code{"running"}, \code{"complete"},
-\code{"failed"}, \code{"cancelled"}, \code{"timeout"}, \code{"unknown"}.
+\code{"failed"}, \code{"cancelled"}, \code{"timeout"}, \code{"unknown"}. \code{"unknown"} also when
+\code{job_id} is NULL, NA or empty, or when neither command can be run (for
+example off the cluster).
 }
 \description{
-Queries SLURM to determine the current status of a job. Tries \code{squeue}
-first (for active jobs), then falls back to \code{sacct} (for completed jobs).
+Queries SLURM for a job's status. Asks \code{squeue} first, which knows queued
+and running jobs and, for a few minutes, recently finished ones. Falls back
+to \code{sacct} for jobs that have left the queue. Whichever answers, its state
+goes through \code{\link[=map_slurm_state]{map_slurm_state()}}, so the result is always one of the
+documented statuses, never a raw SLURM state.
+}
+\details{
+\code{"unknown"} means SLURM gave no usable answer, or gave a state hprcc does
+not recognise (with a warning). It never means the job finished. A single
+indeterminate reading can be a transient \code{squeue}/\code{sacct} failure; use
+\code{\link[=check_slurm_status_confirmed]{check_slurm_status_confirmed()}} to retry it before deciding anything.
+}
+\seealso{
+\code{\link[=map_slurm_state]{map_slurm_state()}} for the mapping,
+\code{\link[=check_slurm_status_confirmed]{check_slurm_status_confirmed()}} to retry an indeterminate answer.
 }
