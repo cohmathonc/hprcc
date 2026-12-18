@@ -1,3 +1,59 @@
+# hprcc 0.4.0
+
+## Breaking: preset walltimes sized from measurement (#45)
+
+Every crew worker is its own SLURM job (`tasks_max = 1`) and reserves its
+tier's whole walltime. The cluster's Dec 7-14 2026 utilisation report counted
+211k reserved-but-unused CPU-hours from one week of crew workers. Measured over
+2026-06 to 2026-12 (26,451 completed workers; `tar_meta()` seconds for the
+targets behind them), most targets on the 6 h tiers finish in about a minute.
+
+| tier | was (min) | now (min) | slowest target since Oct (min) |
+|---|---|---|---|
+| tiny | 60 | 30 | 0.4 |
+| small | 360 | 120 | 28 |
+| medium | 360 | 120 | 39 |
+| large | 360 | 120 | 11 (excluding one 5.3 h pattern, see below) |
+| large_mem | 480 | 120 | 18 |
+| large_mem_2x | 720 | 480 | 180 |
+| large_mem_3x | 720 | 480 | 152 |
+| xlarge | 720 | 120 | 11 |
+| huge | 720 | 120 | no jobs |
+
+`long`, `extra_long` and `large_mem_xl` are unchanged. Everything up to 8 h
+stays in gemini's `cshort` QOS.
+
+**Before you bump:** a target that runs longer than its tier's new walltime
+will be killed at it. Check with
+`targets::tar_meta(fields = c(name, seconds))` and move any such target to
+`long`, `extra_long` or a custom controller. Known case: a DCD SingleR pattern
+on `large` whose branches take 1.5 h at the median and up to 5.3 h.
+
+## `add_controller()`: override a preset, or build a controller in one call (#45)
+
+The presets are a convenience, not a catalogue. When a target doesn't fit one,
+build a controller for it rather than asking for another preset.
+
+- `replace = TRUE` overrides an existing controller in place, so
+  `add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)`
+  changes what every `resources = small` target gets. Arguments left `NULL`
+  keep the replaced controller's values. Without `replace`, an existing name
+  is still an error.
+- `slurm_cpus` and `slurm_mem_gigabytes` are required only for a new
+  controller; the other arguments default as before (720 min, 350 workers,
+  `tasks_max = 1`, `crashes_max = 2`).
+- New `seconds_idle` and `seconds_wall` arguments, also on
+  `create_controller()`.
+
+## Pooled workers get a walltime guard (#45)
+
+With `tasks_max > 1`, a worker now stops taking new targets after a third of
+its walltime (`seconds_wall`, unless you set it). mirai checks that soft wall
+when a target arrives and still runs that target, so a worker can outlive it by
+two targets plus `seconds_idle`. A third of the walltime keeps any target under
+about a third of the walltime from being killed mid-run, the failure that made
+0.2.0 default to `tasks_max = 1`. Presets keep `tasks_max = 1`.
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)

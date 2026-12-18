@@ -116,7 +116,18 @@ get_cluster <- function() {
 #'   part-way through a second task.
 #'
 #'   Raise it only for many short targets, where process startup dominates and no
-#'   single target comes close to the walltime.
+#'   single target comes close to the walltime. A worker with `tasks_max > 1`
+#'   gets a `seconds_wall` guard by default, so it cannot start a target late
+#'   enough to be killed by the walltime (see `seconds_wall`).
+#' @param seconds_idle Seconds a worker waits for a new target before exiting.
+#'   Only matters when `tasks_max > 1`. Defaults to `30L`.
+#' @param seconds_wall Soft wall time in seconds: after this, a worker takes no
+#'   new targets. `NULL` (the default) means `Inf` when `tasks_max = 1`, and a
+#'   third of the walltime when `tasks_max > 1`. The soft wall is checked when a
+#'   target arrives, and that target still runs, so a worker can outlive it by
+#'   two targets plus `seconds_idle`. A third of the walltime therefore keeps any
+#'   target shorter than about a third of the walltime clear of SLURM's kill
+#'   (#45).
 #' See [package options][package-options] for defaults.
 #'
 #' @details
@@ -162,8 +173,13 @@ create_controller <- function(
     slurm_workers = 350L,
     slurm_partition = default_partition(),
     tasks_max = 1L,
-    crashes_max = 2L
+    crashes_max = 2L,
+    seconds_idle = 30L,
+    seconds_wall = NULL
 ) {
+    seconds_wall <- pooled_seconds_wall(
+        seconds_wall, tasks_max, slurm_walltime_minutes
+    )
     # GPU check
     if (grepl("gpu", slurm_partition)) {
         if (get_cluster() != "gemini") {
@@ -207,7 +223,8 @@ create_controller <- function(
     crew.cluster::crew_controller_slurm(
         name = name,
         workers = slurm_workers,
-        seconds_idle = 30L,
+        seconds_idle = seconds_idle,
+        seconds_wall = seconds_wall,
         garbage_collection = TRUE,
         tasks_max = tasks_max,
         crashes_max = crashes_max,
@@ -220,48 +237,61 @@ create_controller <- function(
 }
 
 
-#' Add a Custom Controller to the Existing Controller Group
+#' Add a Custom Controller, or Override a Preset Tier
 #'
-#' Creates a custom SLURM controller and adds it to the existing
-#' [crew controller group][crew::crew_controller_group]. This simplifies adding
-#' ad-hoc controllers for jobs with specific resource requirements that don't
-#' match the pre-defined controllers (tiny, small, medium, large, etc.).
+#' Builds a SLURM controller and adds it to the
+#' [crew controller group][crew::crew_controller_group] that **hprcc** sets up,
+#' or, with `replace = TRUE`, swaps out an existing one such as a preset tier.
 #'
-#' @param name A unique identifier for the controller. Must not conflict with
-#'   existing controller names.
-#' @param slurm_cpus Number of CPU cores allocated to each task.
-#' @param slurm_mem_gigabytes Memory allocated to each task, in gigabytes.
-#' @param slurm_walltime_minutes Maximum allowed execution time per task, in
-#'   minutes. Defaults to 720 (12 hours).
-#' @param slurm_partition SLURM partition for job submission. Defaults to the
-#'   cluster's default partition. See [package options][package-options].
-#' @param tasks_max Number of targets a single worker will run before exiting.
-#'   Defaults to `1L`, matching [create_controller()]. Leave it at the default
-#'   unless you have a specific reason not to: with `crew`'s own default of
-#'   `Inf`, a worker keeps accepting targets until it idles out or SLURM kills
-#'   it at the walltime, so a long second task can be killed part-way through
-#'   and discard its hours. This argument was missing until 0.2.2 - custom
-#'   controllers inherited the safe default but could not override it, and the
-#'   behaviour was undocumented here.
+#' The preset tiers ([SLURM-Resource-Configurations]) are a convenience, not a
+#' catalogue. Use a preset when it fits. When a target needs something the
+#' presets don't offer, such as more hours, a different CPU/memory shape, or many
+#' short targets per worker, build a controller for it here rather than stretching
+#' a preset (#45).
 #'
+#' @param name Controller name. Use it in a target with
+#'   `resources = tar_resources(crew = tar_resources_crew(controller = name))`,
+#'   or with the `tar_resources` object this function returns.
+#' @param slurm_cpus CPUs per worker. Required for a new controller.
+#' @param slurm_mem_gigabytes Memory per worker, in GB. Required for a new
+#'   controller.
+#' @param slurm_walltime_minutes Walltime per worker, in minutes. Defaults to
+#'   720 (12 hours) for a new controller. Size it from your targets' measured
+#'   runtimes (for example `targets::tar_meta(fields = seconds)`): SLURM reserves
+#'   the whole walltime for every worker.
 #' @param slurm_workers Maximum number of workers this controller runs at once.
-#'   Defaults to `350L`, matching [create_controller()]. Lower it to limit how
-#'   many SLURM jobs one controller submits in a burst (#36).
-#' @param crashes_max Times a crashed worker is retried. Defaults to `2L`,
-#'   matching [create_controller()].
+#'   Defaults to `350L`. Lower it to limit how many SLURM jobs one controller
+#'   submits in a burst (#36). With `tasks_max > 1`, it is also what makes
+#'   workers share targets: crew launches one worker per waiting target, up to
+#'   this cap.
+#' @param slurm_partition SLURM partition. Defaults to the cluster's default
+#'   partition. See [package options][package-options].
+#' @param tasks_max Number of targets a worker runs before exiting. Defaults to
+#'   `1L`: a fresh R process per target, and the walltime is a per-target limit.
+#'   With crew's own default of `Inf`, a worker kept accepting targets until it
+#'   idled out or SLURM killed it at the walltime, so a long second target could
+#'   be killed part-way through. Raise it only for many short targets. A pooled
+#'   worker gets a `seconds_wall` guard (see [create_controller()]).
+#' @param crashes_max Times a crashed worker is retried. Defaults to `2L`.
+#' @param seconds_idle Seconds a pooled worker waits for a new target before
+#'   exiting. Defaults to `30L`.
+#' @param seconds_wall Soft wall time in seconds, after which a worker takes no
+#'   new targets. Defaults to `Inf` with `tasks_max = 1`, and a third of the
+#'   walltime with `tasks_max > 1`. It is never inherited from the controller
+#'   being replaced: it is recomputed from the new walltime and `tasks_max`.
+#' @param replace Logical. `FALSE` (the default) refuses a name that already
+#'   exists. `TRUE` replaces that controller in place, and any argument you leave
+#'   `NULL` keeps the replaced controller's value. Every target that names it,
+#'   including through the exported preset objects such as `small`, then uses
+#'   the new settings.
+#'
 #' @details
-#' This function is useful when a project requires custom SLURM resource
-#' configurations beyond the pre-defined controllers. For example, a job might
-#' need more walltime but less memory than the standard `large_mem` controller.
+#' Call it in `_targets.R` after `library(hprcc)`, which creates the controller
+#' group, and before the target list. It updates the group with
+#' [targets::tar_option_set()].
 #'
-#' The function modifies the targets controller group in place by calling
-#' [targets::tar_option_set()]. It must be called after loading the hprcc
-#' package (which sets up the default controller group) and before defining
-#' targets that use the custom controller.
-#'
-#' @return Invisibly returns a `tar_resources` object for the new controller,
-#'   which can be used directly in [targets::tar_target()] via the `resources`
-#'   argument.
+#' @return Invisibly, a `tar_resources` object naming the controller, for the
+#'   `resources` argument of [targets::tar_target()].
 #'
 #' @export
 #' @examples
@@ -269,84 +299,148 @@ create_controller <- function(
 #' library(hprcc)
 #' library(targets)
 #'
-#' # Add a custom controller for long-running jobs
-#' singler_resources <- add_controller(
-#'     name = "singler",
-#'     slurm_cpus = 16L,
-#'     slurm_mem_gigabytes = 200L,
-#'     slurm_walltime_minutes = 720L,
-#'     slurm_partition = "bigmem"
+#' # A project-specific controller: 8 CPUs for 16 hours
+#' singler <- add_controller(
+#'     "singler",
+#'     slurm_cpus = 8L,
+#'     slurm_mem_gigabytes = 80L,
+#'     slurm_walltime_minutes = 960L
 #' )
+#' tar_target(labels, annotate_with_singler(sce), resources = singler)
 #'
-#' # Use in a target
-#' tar_target(
-#'     annotated_cells,
-#'     annotate_with_singler(sce),
-#'     resources = singler_resources
+#' # Override a preset's walltime. CPUs, memory and partition stay the
+#' # preset's, and `resources = small` picks up the change.
+#' add_controller("small", slurm_walltime_minutes = 60L, replace = TRUE)
+#'
+#' # Many short targets: let each worker run up to 50, with at most 20 workers
+#' quick <- add_controller(
+#'     "quick",
+#'     slurm_cpus = 2L,
+#'     slurm_mem_gigabytes = 8L,
+#'     slurm_walltime_minutes = 60L,
+#'     slurm_workers = 20L,
+#'     tasks_max = 50L
 #' )
 #' }
-#' @seealso [SLURM-Resource-Configurations] for pre-defined resource shortcuts.
+#' @seealso [SLURM-Resource-Configurations] for the preset tiers, and
+#'   [slurm_tiers()] for the values in effect.
 add_controller <- function(
     name,
-    slurm_cpus,
-    slurm_mem_gigabytes,
-    slurm_walltime_minutes = 720L,
-    slurm_workers = 350L,
-    slurm_partition = default_partition(),
-    tasks_max = 1L,
-    crashes_max = 2L
+    slurm_cpus = NULL,
+    slurm_mem_gigabytes = NULL,
+    slurm_walltime_minutes = NULL,
+    slurm_workers = NULL,
+    slurm_partition = NULL,
+    tasks_max = NULL,
+    crashes_max = NULL,
+    seconds_idle = NULL,
+    seconds_wall = NULL,
+    replace = FALSE
 ) {
-    # Create the new controller
-    new_controller <- create_controller(
-        name = name,
-        slurm_cpus = slurm_cpus,
-        slurm_mem_gigabytes = slurm_mem_gigabytes,
-        slurm_walltime_minutes = slurm_walltime_minutes,
-        slurm_workers = slurm_workers,
-        slurm_partition = slurm_partition,
-        tasks_max = tasks_max,
-        crashes_max = crashes_max
-    )
-
-    # Get the existing controller group
     existing_group <- targets::tar_option_get("controller")
-
     if (is.null(existing_group)) {
         cli::cli_abort(c(
             "No existing controller group found.",
             "i" = "Make sure {.pkg hprcc} is loaded before calling {.fn add_controller}."
         ))
     }
-
-    # Check for duplicate controller names
-    existing_names <- names(existing_group$controllers)
-    if (name %in% existing_names) {
+    controllers <- existing_group$controllers
+    exists <- name %in% names(controllers)
+    if (exists && !isTRUE(replace)) {
         cli::cli_abort(c(
             "Controller {.val {name}} already exists.",
-            "i" = "Choose a unique name for your custom controller.",
-            "i" = "Existing controllers: {.val {existing_names}}"
+            "i" = "Use {.code replace = TRUE} to override it, or choose another name.",
+            "i" = "Existing controllers: {.val {names(controllers)}}"
+        ))
+    }
+    if (!exists && isTRUE(replace)) {
+        cli::cli_abort(c(
+            "There is no controller {.val {name}} to replace.",
+            "i" = "Existing controllers: {.val {names(controllers)}}"
         ))
     }
 
-    # Add the new controller to the list
-    all_controllers <- c(
-        existing_group$controllers,
-        stats::setNames(list(new_controller), name)
+    # A replacement starts from the replaced controller's settings; a new
+    # controller from the documented defaults.
+    base <- if (exists) {
+        controller_settings(controllers[[name]], name)
+    } else {
+        list(
+            slurm_cpus = NULL,
+            slurm_mem_gigabytes = NULL,
+            slurm_walltime_minutes = 720L,
+            slurm_workers = 350L,
+            slurm_partition = NULL,
+            tasks_max = 1L,
+            crashes_max = 2L,
+            seconds_idle = 30L
+        )
+    }
+    given <- list(
+        slurm_cpus = slurm_cpus,
+        slurm_mem_gigabytes = slurm_mem_gigabytes,
+        slurm_walltime_minutes = slurm_walltime_minutes,
+        slurm_workers = slurm_workers,
+        slurm_partition = slurm_partition,
+        tasks_max = tasks_max,
+        crashes_max = crashes_max,
+        seconds_idle = seconds_idle
     )
+    settings <- utils::modifyList(base, Filter(Negate(is.null), given))
+    if (is.null(settings$slurm_cpus) || is.null(settings$slurm_mem_gigabytes)) {
+        cli::cli_abort(
+            "{.arg slurm_cpus} and {.arg slurm_mem_gigabytes} are required for a new controller."
+        )
+    }
+    settings$slurm_partition <- settings$slurm_partition %||% default_partition()
 
-    # Update targets options with the new controller group
+    controllers[[name]] <- do.call(
+        create_controller,
+        c(list(name = name, seconds_wall = seconds_wall), settings)
+    )
     targets::tar_option_set(
-        controller = do.call(crew::crew_controller_group, unname(all_controllers))
+        controller = do.call(crew::crew_controller_group, unname(controllers))
     )
 
-    cli::cli_alert_success(
-        "Added controller {.val {name}} ({slurm_cpus} CPUs, {slurm_mem_gigabytes}GB, {slurm_walltime_minutes}min)"
-    )
+    cli::cli_alert_success(paste0(
+        if (exists) "Replaced" else "Added",
+        " controller {.val {name}} ({settings$slurm_cpus} CPUs, ",
+        "{settings$slurm_mem_gigabytes}GB, {settings$slurm_walltime_minutes}min)"
+    ))
 
-    # Return the tar_resources object for convenient use
     invisible(targets::tar_resources(
         crew = targets::tar_resources_crew(controller = name)
     ))
+}
+
+# The create_controller() arguments that rebuild an existing SLURM controller.
+controller_settings <- function(controller, name) {
+    oc <- controller$launcher$options_cluster
+    if (is.null(oc)) {
+        cli::cli_abort("Controller {.val {name}} is not a SLURM controller, so it cannot be replaced.")
+    }
+    list(
+        slurm_cpus = oc$cpus_per_task,
+        slurm_mem_gigabytes = oc$memory_gigabytes_required,
+        slurm_walltime_minutes = oc$time_minutes,
+        slurm_workers = controller$launcher$workers,
+        slurm_partition = oc$partition,
+        tasks_max = controller$launcher$tasks_max,
+        crashes_max = controller$crashes_max,
+        seconds_idle = controller$launcher$seconds_idle
+    )
+}
+
+# A pooled worker (tasks_max > 1) stops taking targets after a third of the
+# walltime. mirai checks the soft wall when a target arrives and still runs that
+# target, so a worker can outlive the wall by two targets plus seconds_idle;
+# a third keeps any target under about a third of the walltime from being
+# killed. With tasks_max = 1 the walltime is already a per-target limit.
+pooled_seconds_wall <- function(seconds_wall, tasks_max, walltime_minutes) {
+    if (!is.null(seconds_wall)) {
+        return(seconds_wall)
+    }
+    if (tasks_max <= 1) Inf else walltime_minutes * 60 / 3
 }
 
 # Internal functions ---------------------------------------------------------
@@ -644,36 +738,61 @@ configure_targets_options <- function() {
     HPRCC$verbose_slurm <- isTRUE(getOption("hprcc.slurm_verbose", FALSE))
 
     # Define the common controllers
+    #
+    # Walltimes are sized from measurement (#45). With tasks_max = 1 every target
+    # is its own SLURM job and reserves the tier's whole walltime, and the
+    # cluster's Dec 7-14 2026 utilisation report counted 211k reserved-but-unused
+    # CPU-hours from one week of crew workers. Measured on gemini, 2026-06-01 to
+    # 2026-12-18 (sacct, 26,451 COMPLETED workers from haemProcessR and the DCD
+    # projects; tar_meta seconds for the targets behind them), the slowest
+    # legitimate target per tier since 2026-10-17 was: tiny 0.4 min, small 28 min,
+    # medium 39 min, large 11 min (excluding one DCD SingleR pattern at up to
+    # 5.3 h, which needs its own controller), large_mem 18 min, large_mem_2x
+    # 180 min, large_mem_3x 152 min, xlarge 11 min. Each walltime below is at
+    # least about 3x that, rounded up to a common 2 h for the general tiers and
+    # 8 h for the 250/550 GB tiers. huge ran no job in that period and follows
+    # xlarge. `long`, `extra_long` and `large_mem_xl` exist for duration and are
+    # unchanged. Older multi-hour tails came from work that has since moved to a
+    # duration tier: the June large_mem timeouts predate `long` (#33), added for
+    # exactly that kind of hours-long, modest-memory step, and a DCD library
+    # scan that took 1.5-4 h on `small` in October runs on `long` in its
+    # successor pipeline.
+    #
+    # Everything up to 8 h runs in gemini's `cshort` QOS; above 8 h a job moves
+    # to `cmedium`, which carries per-account CPU and memory caps.
+    #
+    # A target slower than its tier's walltime is the signal for a custom
+    # controller (add_controller()), not for a longer preset.
     controllers <- list(
         create_controller(
             "tiny",
             slurm_cpus = 2L,
             slurm_mem_gigabytes = 8L,
-            slurm_walltime_minutes = 60L
+            slurm_walltime_minutes = 30L
         ),
         create_controller(
             "small",
             slurm_cpus = 2L,
             slurm_mem_gigabytes = 20L,
-            slurm_walltime_minutes = 360L
+            slurm_walltime_minutes = 120L
         ),
         create_controller(
             "medium",
             slurm_cpus = 4L,
             slurm_mem_gigabytes = 40L,
-            slurm_walltime_minutes = 360L
+            slurm_walltime_minutes = 120L
         ),
         create_controller(
             "large",
             slurm_cpus = 8L,
             slurm_mem_gigabytes = 80L,
-            slurm_walltime_minutes = 360L
+            slurm_walltime_minutes = 120L
         ),
         create_controller(
             "large_mem",
             slurm_cpus = 8L,
             slurm_mem_gigabytes = 100L,
-            slurm_walltime_minutes = 480L
+            slurm_walltime_minutes = 120L
         ),
         # Closes the 100 GB -> 600 GB gap reported in #33. Sized from measured
         # peaks across 1082 crew workers on a scRNA-seq pipeline: p99 was 220 GB
@@ -693,7 +812,7 @@ configure_targets_options <- function() {
             "large_mem_2x",
             slurm_cpus = 8L,
             slurm_mem_gigabytes = if (get_cluster() == "apollo") 200L else 250L,
-            slurm_walltime_minutes = 720L
+            slurm_walltime_minutes = 480L
         ),
         # Above large_mem_2x but still off bigmem. Added after a second pipeline
         # (DCD.umass_kent.2025) reported measured peaks of 437.4 GB
@@ -711,7 +830,7 @@ configure_targets_options <- function() {
             "large_mem_3x",
             slurm_cpus = 8L,
             slurm_mem_gigabytes = if (get_cluster() == "apollo") 450L else 550L,
-            slurm_walltime_minutes = 720L
+            slurm_walltime_minutes = 480L
         ),
         # The other half of #33: a long-running target that is NOT memory-hungry
         # had no tier. Stock walltimes top out at 480 min on `compute`, so a
@@ -771,13 +890,13 @@ configure_targets_options <- function() {
             "xlarge",
             slurm_cpus = 20L,
             slurm_mem_gigabytes = 200L,
-            slurm_walltime_minutes = 720L
+            slurm_walltime_minutes = 120L
         ),
         create_controller(
             "huge",
             slurm_cpus = 40L,
             slurm_mem_gigabytes = 200L,
-            slurm_walltime_minutes = 720L
+            slurm_walltime_minutes = 120L
         )
     )
 
