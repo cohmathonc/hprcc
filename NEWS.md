@@ -1,3 +1,15 @@
+# hprcc (development version)
+
+## Coverage is reported in CI, not by Codecov
+
+The `test-coverage` check failed on every pull request: Codecov refused the
+upload ("Token required because branch is protected") and the repo has no
+token. The workflow now writes the coverage total and a per-file table to the
+job summary and keeps the HTML report as the `coverage-report` artifact; it
+fails only when a test fails. On each push to `main` the README coverage badge
+is refreshed from a `badges` branch, using the workflow's own token, so no
+secret is needed.
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)
