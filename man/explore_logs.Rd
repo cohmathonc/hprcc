@@ -4,13 +4,23 @@
 \alias{explore_logs}
 \title{Run Shiny app to explore autometric log data}
 \usage{
-explore_logs(path = NULL, targets_file = NULL)
+explore_logs(
+  path = NULL,
+  targets_file = NULL,
+  since = NULL,
+  until = NULL,
+  job_ids = NULL
+)
 }
 \arguments{
-\item{path}{Path to _targets/logs directory. If NULL, will attempt to find logs in default location}
+\item{path}{Path to the logs directory. Defaults to \verb{_targets/logs}.}
 
-\item{targets_file}{Path to _targets.R file for reading target resource configurations.
-If NULL, will attempt to auto-detect from path.}
+\item{targets_file}{Path to the targets script. If \code{NULL}, \verb{_targets.R} is
+looked for two levels above \code{path} (or in the working directory). A script
+that is given or found but cannot be read by \code{\link[targets:tar_manifest]{targets::tar_manifest()}} is
+an error.}
+
+\item{since, until, job_ids}{Restrict the logs, as in \code{\link[=read_targets_logs]{read_targets_logs()}}.}
 }
 \value{
 A Shiny application object
@@ -29,15 +39,18 @@ The application provides:
 \item Controller recommendations based on observed resource requirements
 }
 
-The recommendations panel uses the \verb{_targets.R} file to determine which controller
-each target is configured to use, then compares actual resource usage against
-controller specifications to suggest optimizations.
+The recommendations panel shows the selected target's row of
+\code{\link[=summarize_resource_usage]{summarize_resource_usage()}}: the controller it actually ran on (custom or
+preset), that controller's resources, the job and time of its peak, and the
+smallest controller in the pipeline that fits. Targets that run on the main
+process have no log and do not appear.
 }
 \examples{
 \dontrun{
 explore_logs()
 explore_logs("path/to/logs")
-explore_logs("path/to/logs", targets_file = "path/to/_targets.R")
+explore_logs("path/to/logs", targets_file = "path/to/_targets.R",
+             since = "2026-12-20")
 }
 
 }

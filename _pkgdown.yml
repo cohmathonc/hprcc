@@ -38,7 +38,10 @@ reference:
   contents:
   - read_targets_logs
   - plot_targets_logs
+  - summarize_resource_usage
+  - print_resource_recommendations
   - explore_logs
+  - prune_targets_logs
 
 - title: "Configuration"
   desc: "Package configuration functions"

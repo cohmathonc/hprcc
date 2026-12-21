@@ -24,6 +24,6 @@ Plot combined metrics from multiple log files
 \examples{
 \dontrun{
 logs <- read_targets_logs()
-plot_targets_logs(logs, metric = "rss")
+plot_targets_logs(logs, metric = "resident")
 }
 }

@@ -50,6 +50,36 @@ based on observed resource requirements.
 explore_logs()
 ```
 
+For a table instead, `summarize_resource_usage()` compares each target's
+measured peak memory, CPU and run time with the controller it actually ran on,
+custom controllers included, and recommends the smallest controller in your
+pipeline that fits. Give it your targets script if it is not `_targets.R` next
+to the store, and limit it to one run with `since`, `until` or `job_ids`:
+logs accumulate, so an old (or OOM-killed) run's peak can otherwise look
+current. Each row says which job and time its peak came from.
+
+```r
+usage <- summarize_resource_usage("_targets/logs",
+                                  targets_file = "_targets.R",
+                                  since = "2026-12-20")
+usage[usage$status != "ok", ]
+```
+
+Targets with `deployment = "main"` run in the `tar_make()` process and have no
+log, so they never appear here.
+
+## Prune old logs
+
+Every crew worker writes a log, and nothing removes them. `prune_targets_logs()`
+keeps the last few days and/or runs. It only lists what it would delete unless
+you pass `dry_run = FALSE`:
+
+```r
+prune_targets_logs("_targets/logs", keep_days = 30, keep_last_runs = 3)
+prune_targets_logs("_targets/logs", keep_days = 30, keep_last_runs = 3,
+                   dry_run = FALSE)
+```
+
 # Common Error Patterns
 
 ## Memory Issues
@@ -67,12 +97,12 @@ Check memory usage pattern in logs:
 # Read logs for memory analysis 
 logs <- read_targets_logs("_targets/logs")
 
-# Plot memory usage
-plot_targets_logs(logs, metric = "rss")
+# Plot memory usage (resident memory, in megabytes)
+plot_targets_logs(logs, metric = "resident")
 
 # Look for peak memory usage
-max_mem <- max(logs$rss, na.rm = TRUE)
-print(paste("Peak memory:", round(max_mem/1e6, 1), "GB"))
+max_mem <- max(logs$resident, na.rm = TRUE)
+print(paste("Peak memory:", round(max_mem / 1e3, 1), "GB"))
 ```
 
 ### Solutions

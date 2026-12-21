@@ -7,27 +7,36 @@
 print_resource_recommendations(
   path = NULL,
   targets_file = NULL,
-  show_ok = FALSE
+  show_ok = FALSE,
+  ...
 )
 }
 \arguments{
-\item{path}{Path to _targets/logs directory. If NULL, uses default location.}
+\item{path}{Path to the logs directory. Defaults to \verb{_targets/logs}.}
 
-\item{targets_file}{Path to _targets.R file. If NULL, auto-detects from path.}
+\item{targets_file}{Path to the targets script. If \code{NULL}, \verb{_targets.R} is
+looked for two levels above \code{path} (or in the working directory). A script
+that is given or found but cannot be read by \code{\link[targets:tar_manifest]{targets::tar_manifest()}} is
+an error.}
 
-\item{show_ok}{Logical, whether to show targets with status "ok". Default FALSE.}
+\item{show_ok}{Logical, whether to show targets with status "ok". Default
+FALSE.}
+
+\item{...}{Further arguments to \code{\link[=summarize_resource_usage]{summarize_resource_usage()}}, such as
+\code{since}, \code{until}, \code{job_ids} or \code{controllers}.}
 }
 \value{
 Invisibly returns the summary data frame.
 }
 \description{
-Prints a formatted summary of resource usage and recommendations for targets.
-Useful for reviewing before updating _targets.R.
+Prints a formatted summary of resource usage and recommendations for
+targets, from \code{\link[=summarize_resource_usage]{summarize_resource_usage()}}. Useful for reviewing before
+changing a target's \code{resources}.
 }
 \examples{
 \dontrun{
-# Print only targets needing adjustment
-print_resource_recommendations()
+# Print only targets needing adjustment, for one day's run
+print_resource_recommendations(since = "2026-12-20")
 
 # Print all targets including those that are ok
 print_resource_recommendations(show_ok = TRUE)
