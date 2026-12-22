@@ -1,5 +1,22 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
+#
+# Coverage is computed and reported here, with no third-party service. Through
+# 0.2.6 it was uploaded to Codecov, which failed every PR: Codecov answered
+# HTTP 400 "Token required because branch is protected" (run 50395185170), and
+# the repo has no CODECOV_TOKEN. Now:
+#   - the `test-coverage` job fails only if a test fails under covr. Its name is
+#     a required check on main; keep it.
+#   - the total and per-file table go to the job summary, and the line-by-line
+#     HTML report is the `coverage-report` artifact.
+#   - on a push to the default branch, `coverage-badge` commits a shields.io
+#     endpoint JSON to the orphan `badges` branch with the job's own
+#     GITHUB_TOKEN. The README badge reads it through img.shields.io.
+#
+# Badge colour, on the floored percentage (defined in
+# .github/scripts/coverage-report.R; keep this table in step):
+#   >= 90 brightgreen, >= 80 green, >= 70 yellowgreen, >= 60 yellow,
+#   >= 50 orange, below 50 red.
 on:
   push:
     # `main` as well as tags: a tags-only trigger meant commits merged to main
@@ -18,11 +35,16 @@ on:
 
 name: test-coverage
 
+permissions:
+  contents: read
+
 jobs:
   test-coverage:
     runs-on: ubuntu-latest
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      report: ${{ steps.report.outcome }}
 
     steps:
       - uses: actions/checkout@v4
@@ -33,16 +55,18 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::covr
+          extra-packages: any::covr, any::DT, any::htmltools
           needs: coverage
 
+      # The only step that can fail the check: covr errors if any test fails.
       - name: Test coverage
         run: |
-          covr::codecov(
+          cov <- covr::package_coverage(
             quiet = FALSE,
             clean = FALSE,
             install_path = file.path(normalizePath(Sys.getenv("RUNNER_TEMP"), winslash = "/"), "package")
           )
+          saveRDS(cov, file.path(Sys.getenv("RUNNER_TEMP"), "coverage.rds"))
         shell: Rscript {0}
 
       - name: Show testthat output
@@ -58,3 +82,60 @@ jobs:
         with:
           name: coverage-test-failures
           path: ${{ runner.temp }}/package
+
+      # Reporting never fails the check (continue-on-error). The summary step's
+      # outcome gates the badge job instead.
+      - name: Coverage summary and badge
+        id: report
+        continue-on-error: true
+        run: |
+          Rscript .github/scripts/coverage-report.R "$RUNNER_TEMP/coverage.rds" coverage
+          cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - name: Coverage HTML report
+        continue-on-error: true
+        run: |
+          cov <- readRDS(file.path(Sys.getenv("RUNNER_TEMP"), "coverage.rds"))
+          covr::report(cov, file = "coverage/coverage-report.html", browse = FALSE)
+        shell: Rscript {0}
+
+      - name: Upload coverage report
+        if: steps.report.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 30
+
+  coverage-badge:
+    needs: test-coverage
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      needs.test-coverage.outputs.report == 'success'
+    runs-on: ubuntu-latest
+    # The only job that can write, and it runs no package code.
+    permissions:
+      contents: write
+    # One badge commit at a time; a newer pending run replaces an older one.
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
+
+      - name: Commit badge to the badges branch
+        env:
+          REMOTE_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/publish-badge.sh coverage
