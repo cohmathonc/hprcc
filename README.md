@@ -27,8 +27,8 @@ You can easily configure your own SLURM resource requests (CPU, RAM, walltime) t
 | large_mem_xl      | 8    | 600         | 2160           | bigmem            |
 | xlarge            | 20   | 200         | 720            | compute           |
 | huge              | 40   | 200         | 720            | compute           |
-| gpu_medium^†^     | 4    | 60          | 120            | gpu-a100,gpu-v100 |
-| gpu_large^†^      | 8    | 120         | 240            | gpu-a100,gpu-v100 |
+| gpu_medium^†^     | 4    | 60          | 120            | gpu-a100          |
+| gpu_large^†^      | 8    | 120         | 240            | gpu-a100          |
 
 ^†^ GPUs only available on _Gemini_
 

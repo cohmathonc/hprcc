@@ -800,7 +800,15 @@ configure_targets_options <- function() {
         )
     )
 
-    # Conditionally add GPU controllers if on the 'gemini' cluster
+    # Conditionally add GPU controllers if on the 'gemini' cluster.
+    #
+    # One partition each: gemini rejects "gpu-a100,gpu-v100" ("Submitting to
+    # multiple partitions simultaneously is not allowed"), so until 0.3.0 these
+    # two tiers could not start a worker - and sacct shows none ever did
+    # (2026-06 to 2026-12, #46). A100 because it ran CellBender about 4x faster
+    # than V100 and is the downstream choice; choosing per job, as
+    # choose_gpu_partition() does, is not possible for a controller whose
+    # partition is fixed when hprcc loads.
     if (get_cluster() == "gemini") {
         gpu_controllers <- list(
             create_controller(
@@ -808,14 +816,14 @@ configure_targets_options <- function() {
                 slurm_cpus = 4,
                 slurm_mem_gigabytes = 60,
                 slurm_walltime_minutes = 120,
-                slurm_partition = "gpu-a100,gpu-v100"
+                slurm_partition = "gpu-a100"
             ),
             create_controller(
                 "gpu_large",
                 slurm_cpus = 8,
                 slurm_mem_gigabytes = 120,
                 slurm_walltime_minutes = 240,
-                slurm_partition = "gpu-a100,gpu-v100"
+                slurm_partition = "gpu-a100"
             )
         )
         controllers <- c(controllers, gpu_controllers)
