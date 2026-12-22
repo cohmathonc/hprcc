@@ -125,26 +125,35 @@ test_that("run_slurm_job returns completion file if exists", {
     expect_equal(as.character(result), completion_file)
 })
 
-test_that("run_slurm_job returns script path if script exists", {
-    skip_if_no_sbatch()
-    tmp_dir <- tempfile("slurm_test_")
-    dir.create(tmp_dir)
+test_that("run_slurm_job resubmits a stale script that no job ever ran", {
+    # A script with no slurm-<id>.out and no live job in SLURM is stale (#39),
+    # so it is rewritten and resubmitted. This test used to expect the script
+    # path back without a submission, and with sbatch on PATH it called the
+    # REAL sbatch. sbatch is faked here, so nothing reaches the cluster.
+    tmp_dir <- withr::local_tempdir("slurm_test_")
     script_path <- file.path(tmp_dir, "existing_job.sh")
     writeLines("#!/bin/bash\necho test", script_path)
 
-    on.exit(unlink(tmp_dir, recursive = TRUE))
-
-    # Should return script path without submitting
-    result <- run_slurm_job(
+    submitted <- NULL
+    local_mocked_bindings(
+        find_live_slurm_job = function(...) NULL,
+        system2 = function(command, args = character(), ...) {
+            if (command != "sbatch") stop("unexpected system2 call: ", command)
+            submitted <<- args
+            "Submitted batch job 4242"
+        }
+    )
+    result <- suppressMessages(run_slurm_job(
         name = "existing_job",
         command = "echo 'test'",
         working_dir = tmp_dir,
         completion_files = "nonexistent.txt"
-    )
+    ))
 
-    # 5f62b8e wraps the return in slurm_job_result; as.character() unwraps it.
-    expect_s3_class(result, "slurm_job_result")
-    expect_equal(as.character(result), script_path)
+    expect_equal(submitted, script_path)
+    expect_equal(result$status, "submitted")
+    expect_equal(result$job_id, "4242")
+    expect_match(paste(readLines(script_path), collapse = "\n"), "echo 'test'")
 })
 
 # Tests for run_singularity_job() input validation
@@ -255,4 +264,26 @@ test_that("null coalescing operator works correctly", {
     expect_equal(NULL %||% "default", "default")
     expect_equal("value" %||% "default", "value")
     expect_equal(NA %||% "default", NA)
+})
+
+test_that("run_slurm_job finds the newest job by number, not text order", {
+    # It took max() of the ids as text, which picks slurm-9999999 over
+    # slurm-10000000. Here the older job failed and the newer one is running:
+    # the text-order pick cleaned up and resubmitted a duplicate.
+    dir <- withr::local_tempdir()
+    writeLines("#!/bin/bash", file.path(dir, "job.sh"))
+    file.create(file.path(dir, c("slurm-9999999.out", "slurm-10000000.out")))
+    local_mocked_bindings(
+        find_live_slurm_job = function(...) NULL,
+        check_slurm_status = function(job_id) {
+            if (job_id == "10000000") "running" else "failed"
+        },
+        system2 = function(command, ...) stop("unexpected system2 call: ", command)
+    )
+    res <- suppressMessages(run_slurm_job(
+        name = "job", command = "true", working_dir = dir,
+        completion_files = "out.txt"
+    ))
+    expect_equal(res$status, "already_submitted")
+    expect_equal(res$job_id, "10000000")
 })
