@@ -1,6 +1,7 @@
 <!-- badges: start -->
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 [![R-CMD-check](https://github.com/cohmathonc/hprcc/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/cohmathonc/hprcc/actions/workflows/R-CMD-check.yaml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cohmathonc/hprcc/badges/coverage.json)](https://github.com/cohmathonc/hprcc/actions/workflows/test-coverage.yaml)
 <!-- badges: end -->
 
 # hprcc <img src="man/figures/logo.png" align="right" height="120" alt="" />
@@ -26,8 +27,8 @@ You can easily configure your own SLURM resource requests (CPU, RAM, walltime) t
 | large_mem_xl      | 8    | 600         | 2160           | bigmem            |
 | xlarge            | 20   | 200         | 720            | compute           |
 | huge              | 40   | 200         | 720            | compute           |
-| gpu_medium^†^     | 4    | 60          | 120            | gpu-a100,gpu-v100 |
-| gpu_large^†^      | 8    | 120         | 240            | gpu-a100,gpu-v100 |
+| gpu_medium^†^     | 4    | 60          | 120            | gpu-a100          |
+| gpu_large^†^      | 8    | 120         | 240            | gpu-a100          |
 
 ^†^ GPUs only available on _Gemini_
 

@@ -4,7 +4,13 @@
 \alias{get_result_path}
 \title{Get Result Path from SLURM Job Result}
 \usage{
-get_result_path(x, wait = TRUE, poll_interval = 30, timeout = 7200)
+get_result_path(
+  x,
+  wait = TRUE,
+  poll_interval = 30,
+  timeout = 7200,
+  unknown_timeout = 600
+)
 }
 \arguments{
 \item{x}{A \link{slurm_job_result} or character path.}
@@ -14,6 +20,9 @@ get_result_path(x, wait = TRUE, poll_interval = 30, timeout = 7200)
 \item{poll_interval}{Numeric. Seconds between status checks (default 30).}
 
 \item{timeout}{Numeric. Maximum seconds to wait (default 7200 = 2 hours).}
+
+\item{unknown_timeout}{Numeric. Seconds an unbroken run of \code{"unknown"}
+answers is tolerated before aborting (default 600 = 10 minutes).}
 }
 \value{
 Character path to the completion file or script.
@@ -21,6 +30,25 @@ Character path to the completion file or script.
 \description{
 Extracts the output path from a \link{slurm_job_result}, optionally blocking
 until the SLURM job completes. Used as a barrier in targets pipelines.
+}
+\details{
+While waiting it polls \code{\link[=check_slurm_status]{check_slurm_status()}} and stops as soon as the
+answer is final:
+\itemize{
+\item \code{"complete"} returns the path.
+\item \code{"failed"}, \code{"cancelled"} or \code{"timeout"} aborts at once. These include
+\code{OUT_OF_MEMORY}, \code{NODE_FAIL} and the other terminal SLURM states (see
+\code{\link[=map_slurm_state]{map_slurm_state()}}), which used to be polled until \code{timeout}.
+\item \code{"pending"} or \code{"running"} keeps waiting.
+\item \code{"unknown"} keeps waiting, but aborts once it has lasted
+\code{unknown_timeout} seconds without a break: a short squeue/sacct outage
+is ridden out, a job SLURM cannot account for is not waited on for the
+whole \code{timeout}.
+}
+
+A result whose \code{job_id} is \code{NA} or empty (a script exists but no job ID is
+known) aborts at once when \code{wait = TRUE}: there is no job to poll, and
+polling one would only end at \code{timeout}.
 }
 \section{Barrier pattern in targets}{
 
@@ -34,5 +62,5 @@ until the SLURM job completes. Used as a barrier in targets pipelines.
 }
 
 \seealso{
-\code{\link[=dispatch_with_deps]{dispatch_with_deps()}}, \link{slurm_job_result}
+\code{\link[=dispatch_with_deps]{dispatch_with_deps()}}, \link{slurm_job_result}, \code{\link[=check_slurm_status]{check_slurm_status()}}
 }

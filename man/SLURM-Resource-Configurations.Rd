@@ -41,8 +41,8 @@ The available configurations are:\tabular{lllll}{
    large_mem_xl \tab 8 \tab 600 \tab 2160 \tab bigmem \cr
    xlarge \tab 20 \tab 200 \tab 720 \tab compute \cr
    huge \tab 40 \tab 200 \tab 720 \tab compute \cr
-   gpu_medium (a) \tab 4 \tab 60 \tab 120 \tab gpu-a100,gpu-v100 \cr
-   gpu_large (a) \tab 8 \tab 120 \tab 240 \tab gpu-a100,gpu-v100 \cr
+   gpu_medium (a) \tab 4 \tab 60 \tab 120 \tab gpu-a100 \cr
+   gpu_large (a) \tab 8 \tab 120 \tab 240 \tab gpu-a100 \cr
 }
 
 

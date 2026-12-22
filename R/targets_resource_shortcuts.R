@@ -23,8 +23,8 @@
 #' | large_mem_xl      | 8    | 600                 | 2160             | bigmem           |
 #' | xlarge            | 20   | 200                 | 720              | compute          |
 #' | huge              | 40   | 200                 | 720              | compute          |
-#' | gpu_medium (a)       | 4    | 60                  | 120              | gpu-a100,gpu-v100|
-#' | gpu_large (a)         | 8    | 120                 | 240              | gpu-a100,gpu-v100|
+#' | gpu_medium (a)       | 4    | 60                  | 120              | gpu-a100         |
+#' | gpu_large (a)         | 8    | 120                 | 240              | gpu-a100         |
 #' 
 #' (a) GPUs only available on _Gemini_
 #'

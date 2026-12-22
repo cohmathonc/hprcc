@@ -41,8 +41,10 @@
 #'         Gemini default: `"/packages/easy-build/software/singularity/3.7.0/bin/singularity"`}
 #'   \item{hprcc.singularity_container}{Path to the Singularity image. \cr
 #'         Environment: `$SINGULARITY_CONTAINER` \cr
-#'         Apollo default: `"/opt/singularity-images/rbioc/vscode-rbioc_$BIOCONDUCTOR_VERSION.sif"` \cr
-#'         Gemini default: `"/packages/singularity/shared_cache/rbioc/vscode-rbioc_$BIOCONDUCTOR_VERSION.sif"`}
+#'         Apollo default: `"/opt/singularity-images/rbioc/rbiocverse_$BIOCONDUCTOR_VERSION.sif"` \cr
+#'         Gemini default: `"/packages/singularity/shared_cache/rbioc/rbiocverse_$BIOCONDUCTOR_VERSION.sif"` \cr
+#'         Falls back to the legacy `vscode-rbioc_$BIOCONDUCTOR_VERSION.sif` in the
+#'         same directory when no rbiocverse image exists for that version.}
 #'   \item{hprcc.bind_dirs}{Directories to bind in the Singularity container. \cr
 #'         Environment: `$SINGULARITY_BIND` \cr
 #'         Apollo default: `"/labs,/opt,/ref_genome,/run"` \cr
@@ -391,20 +393,37 @@ singularity_container <- function() {
     } else if (nzchar(Sys.getenv("SINGULARITY_CONTAINER"))) {
         return(Sys.getenv("SINGULARITY_CONTAINER"))
     } else if (get_cluster() == "apollo") {
-        return(glue::glue(
-            "/opt/singularity-images/rbioc/vscode-rbioc_",
-            Sys.getenv("BIOCONDUCTOR_VERSION"),
-            ".sif"
+        return(rbioc_image(
+            "/opt/singularity-images/rbioc", Sys.getenv("BIOCONDUCTOR_VERSION")
         ))
     } else if (get_cluster() == "gemini") {
-        return(glue::glue(
-            "/packages/singularity/shared_cache/rbioc/vscode-rbioc_{Sys.getenv('BIOCONDUCTOR_VERSION')}.sif"
+        return(rbioc_image(
+            "/packages/singularity/shared_cache/rbioc",
+            Sys.getenv("BIOCONDUCTOR_VERSION")
         ))
     } else {
         warning(
             "Unknown cluster, please set SINGULARITY_CONTAINER env var or option"
         )
     }
+}
+
+# The cluster image for a Bioconductor version in `dir`. rbiocverse_<v>.sif is
+# the current standard image (#35). The default used to build the legacy
+# vscode-rbioc_<v>.sif name, a distinct and older image, so projects had to
+# override the container to get the standard environment. The legacy name is
+# still the only image for versions that predate rbiocverse (gemini has
+# vscode-rbioc 3.17-3.19 and both names for 3.22), so it is the fallback.
+rbioc_image <- function(dir, version) {
+    current <- file.path(dir, paste0("rbiocverse_", version, ".sif"))
+    legacy <- file.path(dir, paste0("vscode-rbioc_", version, ".sif"))
+    if (file.exists(current)) return(current)
+    if (file.exists(legacy)) return(legacy)
+    warning(
+        "No R/Bioconductor image for version '", version, "' in ", dir,
+        "; set the hprcc.singularity_container option or SINGULARITY_CONTAINER."
+    )
+    current
 }
 
 singularity_bind_dirs <- function() {
@@ -781,7 +800,15 @@ configure_targets_options <- function() {
         )
     )
 
-    # Conditionally add GPU controllers if on the 'gemini' cluster
+    # Conditionally add GPU controllers if on the 'gemini' cluster.
+    #
+    # One partition each: gemini rejects "gpu-a100,gpu-v100" ("Submitting to
+    # multiple partitions simultaneously is not allowed"), so until 0.3.0 these
+    # two tiers could not start a worker - and sacct shows none ever did
+    # (2026-06 to 2026-12, #46). A100 because it ran CellBender about 4x faster
+    # than V100 and is the downstream choice; choosing per job, as
+    # choose_gpu_partition() does, is not possible for a controller whose
+    # partition is fixed when hprcc loads.
     if (get_cluster() == "gemini") {
         gpu_controllers <- list(
             create_controller(
@@ -789,14 +816,14 @@ configure_targets_options <- function() {
                 slurm_cpus = 4,
                 slurm_mem_gigabytes = 60,
                 slurm_walltime_minutes = 120,
-                slurm_partition = "gpu-a100,gpu-v100"
+                slurm_partition = "gpu-a100"
             ),
             create_controller(
                 "gpu_large",
                 slurm_cpus = 8,
                 slurm_mem_gigabytes = 120,
                 slurm_walltime_minutes = 240,
-                slurm_partition = "gpu-a100,gpu-v100"
+                slurm_partition = "gpu-a100"
             )
         )
         controllers <- c(controllers, gpu_controllers)
