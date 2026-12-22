@@ -2,7 +2,7 @@
 % Please edit documentation in R/log_analysis.R
 \name{read_targets_logs}
 \alias{read_targets_logs}
-\title{Read and combine multiple autometric log files}
+\title{Read and combine autometric logs from crew workers}
 \usage{
 read_targets_logs(
   path = NULL,
@@ -10,37 +10,78 @@ read_targets_logs(
   units_cpu = "percentage",
   units_memory = "megabytes",
   units_time = "seconds",
-  hidden = FALSE
+  hidden = FALSE,
+  since = NULL,
+  until = NULL,
+  job_ids = NULL
 )
 }
 \arguments{
-\item{path}{Character string path to the _targets/log directory. If NULL, defaults to "_targets/log"
-in current working directory.}
+\item{path}{Path to the logs directory. Defaults to \verb{_targets/logs} in the
+working directory.}
 
-\item{pattern}{Character string pattern to match log files. Defaults to NULL (all files).}
+\item{pattern}{Regular expression for the log file names. Defaults to
+\code{"^crew-[0-9]+\\\\.out$"}.}
 
-\item{units_cpu}{Character string with the units of the cpu field. See autometric::log_read()}
+\item{units_cpu}{Units of the \code{core} and \code{cpu} columns, \code{"percentage"} or
+\code{"fraction"}. See \code{\link[autometric:log_read]{autometric::log_read()}}.}
 
-\item{units_memory}{Character string with the units of the memory field. See autometric::log_read()}
+\item{units_memory}{Units of the \code{resident} and \code{virtual} columns:
+\code{"megabytes"}, \code{"bytes"}, \code{"kilobytes"} or \code{"gigabytes"}.}
 
-\item{units_time}{Character string with the units of the time field. See autometric::log_read()}
+\item{units_time}{Units of the \code{time} column: \code{"seconds"}, \code{"minutes"},
+\code{"hours"} or \code{"days"}.}
 
-\item{hidden}{TRUE to include hidden files, FALSE to omit}
+\item{hidden}{\code{TRUE} to include hidden files.}
+
+\item{since, until}{Optional time window, as \code{POSIXct}, \code{Date} or a string
+such as \code{"2026-12-20 09:00"} (read in the session time zone). A log is kept
+when its \strong{first} autometric sample falls in \verb{[since, until]}, so a
+worker is never cut in half.}
+
+\item{job_ids}{Optional SLURM job IDs to keep (character or numeric).}
 }
 \value{
-A data frame combining all log files with additional columns:
-\itemize{
-\item file_name: Source log file name
-\item slurm_job_id: SLURM job ID extracted from crew-\{jobid\}.out filename
-\item ... all standard autometric log columns
+A data frame with one row per autometric sample and the columns of
+\code{\link[autometric:log_read]{autometric::log_read()}} (\code{version}, \code{phase}, \code{pid}, \code{name}, \code{status},
+\code{time}, \code{core}, \code{cpu}, \code{resident}, \code{virtual}), plus:
+\describe{
+\item{file_name}{Source log file name.}
+\item{slurm_job_id}{SLURM job ID, from the \verb{crew-<jobid>.out} name.}
+\item{timestamp}{Wall-clock time of the sample (\code{POSIXct}).}
 }
+\code{time} is relative to the first sample of the same file, as before;
+\code{timestamp} is absolute. Rows are ordered by \code{timestamp}.
+
+\code{core} is CPU load relative to ONE core (200 = two cores busy); \code{cpu} is
+relative to every core on the node, so it depends on the node's size.
 }
 \description{
-Read and combine multiple autometric log files
+Reads the \verb{crew-<jobid>.out} files that hprcc's crew workers write when
+\code{options(hprcc.slurm_logs = TRUE)}, keeping only the
+\href{https://wlandau.github.io/autometric/}{autometric} lines. One file is one
+SLURM job, i.e. one crew worker.
 }
+\details{
+A logs directory keeps every run until it is pruned (see
+\code{\link[=prune_targets_logs]{prune_targets_logs()}}), so an unfiltered read mixes months of runs and
+earlier resource settings. Use \code{since}, \code{until} or \code{job_ids} to read one
+run, or one period.
+}
+\section{Targets that run on the main process}{
+
+Only crew workers write these logs. A target with \code{deployment = "main"}
+runs inside the \code{tar_make()} process itself, which crew does not monitor,
+so it has \strong{no autometric log} and never appears here or in
+\code{\link[=summarize_resource_usage]{summarize_resource_usage()}}. To measure one, move it to a worker
+(\code{deployment = "worker"}) for a run.
+}
+
 \examples{
 \dontrun{
 logs <- read_targets_logs("_targets/logs")
-log_plot(logs, metric = "rss")
+# One day only
+logs <- read_targets_logs("_targets/logs", since = "2026-12-20")
+plot_targets_logs(logs, metric = "resident")
 }
 }

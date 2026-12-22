@@ -88,6 +88,64 @@ Both tiers named the partition `"gpu-a100,gpu-v100"`, which gemini rejects
 could ever start a worker; sacct shows none did between 2026-06 and 2026-12. They
 now use `gpu-a100`.
 
+## Log tooling serves custom controllers (#52)
+
+`summarize_resource_usage()`, `print_resource_recommendations()` and
+`explore_logs()` reported most targets of a real pipeline as `unknown` (52 of
+63 in haemProcessR), because the target-to-controller mapping regex-parsed one
+targets file. They now:
+
+* **Map each target to the controller it ran on**, from SLURM's record of the
+  worker job (`crew-worker-<controller>-<hash>`, via `sacct`), falling back to
+  what `targets::tar_manifest()` resolves from the script: custom controllers
+  from `add_controller()`, tiers in a sourced file, variables named differently
+  from their controller, and the `tar_option_set(resources = )` default. A
+  script that cannot be manifested is now an error, not a column of `unknown`.
+* **Evaluate custom controllers with their real resources** (sacct's CPUs,
+  memory and time limit for the job, or the controller group's definition), and
+  recommend from every controller the pipeline defines, not a hard-coded list
+  of presets. That list was stale (it gave `large_mem` 800 GB; the tier has
+  100 GB) and is gone.
+* Count **child-process memory**: autometric sees only the worker's R process,
+  so a job's peak is now the larger of autometric's and SLURM's MaxRSS (a
+  4-process target measured 4.6 GB by autometric and 24 GB by MaxRSS).
+* Report **where each peak came from**: `peak_job_id`, `peak_time` and
+  `peak_job_state` (e.g. `OUT_OF_MEMORY`), plus `n_jobs`, `script_controller`
+  and `controller_source`.
+* Take **`since`, `until` and `job_ids`**, as does `read_targets_logs()`, so a
+  summary can cover one run instead of every log in the directory.
+* Say which targets run on the main process: `deployment = "main"` targets
+  have no autometric log, now documented and listed in
+  `attr(x, "main_targets")`.
+
+New `prune_targets_logs()` deletes old worker logs by age (`keep_days`, dated
+by the log's content, not its mtime) or by run (`keep_last_runs`). It is a dry
+run unless `dry_run = FALSE`.
+
+`read_targets_logs()` parses all logs in one pass, skips a truncated
+autometric line instead of failing (and silently dropping) the whole file, and
+adds a `timestamp` column (absolute time). `time` is still relative to each
+file's first sample.
+
+### Breaking changes
+
+* `peak_memory_gb` is now GiB (bytes / 1024^3, SLURM's `G`), so it compares
+  directly with a controller's memory. It was bytes / 1.024e9, about 4.6%
+  higher: haemProcessR's `seurat_merged_lean` OOM peak read 261 "GB" and is
+  249 GiB.
+* `peak_cpu_pct` is now load relative to ONE core (autometric's `core`: 200 =
+  two cores busy), as its documentation always said. It used `cpu`, relative to
+  every core on the node, so it was near 2% for a busy single-threaded target
+  and could never ask for more than one CPU. `explore_logs()`'s CPU plot and
+  tables use `core` too.
+* `peak_cpu_pct` is taken from the jobs on the current controller only (CPU is
+  capped by each job's allocation), while memory and run time use every job in
+  the window.
+* `summarize_resource_usage()` gains columns; the old ones keep their names.
+  `print_resource_recommendations()` passes `...` to it.
+* The `callr` package is now imported (it was already a dependency of
+  `targets`).
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)

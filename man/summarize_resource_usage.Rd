@@ -2,38 +2,142 @@
 % Please edit documentation in R/log_explorer.R
 \name{summarize_resource_usage}
 \alias{summarize_resource_usage}
-\title{Summarize resource usage and recommendations for targets}
+\title{Summarize resource usage and recommend controllers for targets}
 \usage{
-summarize_resource_usage(path = NULL, targets_file = NULL)
+summarize_resource_usage(
+  path = NULL,
+  targets_file = NULL,
+  since = NULL,
+  until = NULL,
+  job_ids = NULL,
+  controllers = NULL,
+  memory_margin = MEMORY_MARGIN,
+  sacct = TRUE
+)
 }
 \arguments{
-\item{path}{Path to _targets/logs directory. If NULL, uses default location.}
+\item{path}{Path to the logs directory. Defaults to \verb{_targets/logs}.}
 
-\item{targets_file}{Path to _targets.R file. If NULL, auto-detects from path.}
+\item{targets_file}{Path to the targets script. If \code{NULL}, \verb{_targets.R} is
+looked for two levels above \code{path} (or in the working directory). A script
+that is given or found but cannot be read by \code{\link[targets:tar_manifest]{targets::tar_manifest()}} is
+an error.}
+
+\item{since, until, job_ids}{Restrict the logs, as in \code{\link[=read_targets_logs]{read_targets_logs()}}.}
+
+\item{controllers}{Optional extra candidate controllers, as a data frame
+with columns \code{controller} (or \code{tier}), \code{cpus}, \code{memory_gb} and
+\code{walltime_min} (or \code{time_min}) - for example \code{\link[=slurm_tiers]{slurm_tiers()}}. These take
+precedence over the script's specs for the same name.}
+
+\item{memory_margin}{Memory headroom factor, default 1.3.}
+
+\item{sacct}{\code{TRUE} (default) to look the worker jobs up in SLURM
+accounting; \code{FALSE} to use the targets script only.}
 }
 \value{
-A data frame with columns:
-\itemize{
-\item target: Target name
-\item current_controller: Configured controller (or "unknown")
-\item peak_memory_gb: Peak memory usage in GB
-\item peak_cpu_pct: Peak CPU usage percentage
-\item duration_min: Duration in minutes
-\item recommended_controller: Optimal controller based on usage
-\item status: "ok", "underprovisioned", "overprovisioned", or "unknown"
+A data frame, one row per target, with columns:
+\describe{
+\item{target}{Target name.}
+\item{current_controller}{Controller of the target's most recent job.}
+\item{controller_source}{\code{"sacct"} or \code{"script"}.}
+\item{script_controller}{Controller the script assigns now (\code{NA} if
+unknown); differs from \code{current_controller} when the script changed
+after the last run.}
+\item{cpus, memory_gb, walltime_min}{Resources of \code{current_controller}.}
+\item{peak_memory_gb}{Peak memory, in GiB (SLURM's \code{G}): the larger of
+autometric's peak and SLURM's MaxRSS for the job (see Memory).}
+\item{autometric_peak_gb}{Peak resident memory of the worker's R
+process alone, from autometric.}
+\item{peak_cpu_pct}{Peak CPU load relative to one core (200 = two
+cores busy), on \code{current_controller}'s jobs (see Recommendations).}
+\item{duration_min}{Longest run, in minutes.}
+\item{n_jobs}{Worker jobs (branches and reruns) summarised.}
+\item{peak_job_id, peak_time, peak_job_state}{SLURM job, time and final
+SLURM state of the peak memory sample.}
+\item{recommended_controller}{Smallest fitting candidate (\code{NA} if none
+fits).}
+\item{status}{\code{"underprovisioned"}, \code{"overprovisioned"}, \code{"ok"} or
+\code{"unknown"}.}
 }
 }
 \description{
-Analyzes autometric logs and compares actual resource usage against configured
-controllers to generate optimization recommendations for each target.
+Reads the crew worker logs (see \code{\link[=read_targets_logs]{read_targets_logs()}}) and, for each target,
+compares its measured peak memory, CPU and run time with the controller it
+actually ran on, then recommends the smallest controller that fits.
 }
+\section{Which controller a target ran on}{
+
+For each worker job, from SLURM's own record (\code{sacct}): crew.cluster names a
+worker job \verb{crew-worker-<controller>-<hash>}, and sacct keeps the CPUs,
+memory and time limit that job was given. That is what ran, even if the
+script has changed since, and it covers custom controllers made with
+\code{\link[=add_controller]{add_controller()}} exactly as it covers presets. Jobs sacct no longer knows
+(or any job, off-cluster) fall back to the targets script: the controller
+that \code{\link[targets:tar_manifest]{targets::tar_manifest()}} resolves for the target, with the
+\code{tar_option_set(resources = )} default for targets that set none. The
+\code{controller_source} column says which was used.
+}
+
+\section{Recommendations}{
+
+Candidates are the controllers the pipeline defines (hprcc's presets plus
+its custom controllers, read from the script's controller group), any
+controller seen in the logs, and \code{controllers} if given. A controller fits
+a target when
+\itemize{
+\item its memory is at least \code{memory_margin} (default 1.3) times the target's
+peak, which covers spikes between the 1 s samples and child processes
+autometric does not see;
+\item it has at least the CPUs the target kept busy; and
+\item its walltime is at least the target's longest run.
+}
+
+\code{status} is \code{"underprovisioned"} when the controller the target ran on does
+not fit, \code{"overprovisioned"} when another candidate fits and is no larger on
+CPUs, memory or walltime and smaller on at least one, \code{"ok"} otherwise, and
+\code{"unknown"} when the controller or its resources cannot be determined.
+GPU controllers are only recommended for targets that ran on one.
+
+CPU load is capped at each job's allocation by SLURM, so CPUs can show a
+controller is too big, never too small, and a peak measured on a bigger
+controller is not evidence the target needs it: CPUs are judged from the
+jobs on \code{current_controller} only. Memory and run time are judged from all
+jobs in the window.
+}
+
+\section{Memory}{
+
+autometric samples the worker's R process only, so it misses the memory of
+child processes (BiocParallel, future and similar workers). When the job
+ran a single target (the default, \code{tasks_max = 1}), SLURM's MaxRSS for the
+job, which includes them, is used if it is larger. Without sacct the peak is
+autometric's alone and can be far too low for a target that forks.
+}
+
+\section{Historic peaks}{
+
+Logs accumulate across runs, so a peak may come from an old run or from a
+worker that was killed. Each row reports the job and time of its peak
+(\code{peak_job_id}, \code{peak_time}, and \code{peak_job_state} from sacct, e.g.
+\code{OUT_OF_MEMORY}). Use \code{since}, \code{until} or \code{job_ids} to summarise one run.
+}
+
+\section{Targets that run on the main process}{
+
+Targets with \code{deployment = "main"} run in the \code{tar_make()} process, which
+crew does not monitor, so they have no autometric log and are not in the
+result. Their names are in \code{attr(result, "main_targets")} when the script is
+known. To size one, run it once with \code{deployment = "worker"}.
+}
+
 \examples{
 \dontrun{
-# Get recommendations for all targets
-summary <- summarize_resource_usage()
-print(summary)
-
-# Filter to targets that need adjustment
+summary <- summarize_resource_usage(
+    "/path/to/_targets/logs",
+    targets_file = "/path/to/_targets.R",
+    since = "2026-12-20"
+)
 summary[summary$status != "ok", ]
 }
 }

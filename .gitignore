@@ -16,3 +16,5 @@ _targets/
 .library
 .Renviron
 targets_temp_dir/
+# Test fixture: a targets script, not a project pipeline
+!tests/testthat/fixtures/pipeline/_targets.R
