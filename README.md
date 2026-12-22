@@ -1,6 +1,7 @@
 <!-- badges: start -->
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 [![R-CMD-check](https://github.com/cohmathonc/hprcc/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/cohmathonc/hprcc/actions/workflows/R-CMD-check.yaml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cohmathonc/hprcc/badges/coverage.json)](https://github.com/cohmathonc/hprcc/actions/workflows/test-coverage.yaml)
 <!-- badges: end -->
 
 # hprcc <img src="man/figures/logo.png" align="right" height="120" alt="" />

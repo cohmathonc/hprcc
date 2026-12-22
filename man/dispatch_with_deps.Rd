@@ -25,8 +25,9 @@ injects \code{--dependency=afterok:JOBID} for jobs still running.
 The dispatch flow:
 \enumerate{
 \item Extract job IDs from upstream results
-\item Check status of each upstream job
-\item Error immediately if any upstream failed/cancelled/timed out
+\item Check status of each upstream job with \code{\link[=check_slurm_status_confirmed]{check_slurm_status_confirmed()}}
+\item Error immediately if any upstream failed/cancelled/timed out, or if its
+status is still \code{"unknown"} after the retries
 \item Verify completion files exist for completed jobs
 \item For pending/running jobs, set \code{options(slurm_job_dependency = "afterok:JOBID")}
 which \code{\link[=run_slurm_job]{run_slurm_job()}} reads to inject \verb{#SBATCH --dependency=} headers

@@ -42,7 +42,7 @@ test_that("an empty pending queue is an answer, not a failure", {
     })
 })
 
-# Until 0.4.1 a failed sinfo returned "gpu-a100" without a word, so nobody
+# Until 0.3.0 a failed sinfo returned "gpu-a100" without a word, so nobody
 # could tell a queue comparison from a fallback (#46).
 test_that("an unreadable queue warns before falling back to A100", {
     missing <- function(command, args, ...) stop("could not find ", command)

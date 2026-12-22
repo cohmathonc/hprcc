@@ -43,8 +43,10 @@ Apollo default: \code{"/opt/singularity/3.7.0/bin/singularity"} \cr
 Gemini default: \code{"/packages/easy-build/software/singularity/3.7.0/bin/singularity"}}
 \item{hprcc.singularity_container}{Path to the Singularity image. \cr
 Environment: \verb{$SINGULARITY_CONTAINER} \cr
-Apollo default: \code{"/opt/singularity-images/rbioc/vscode-rbioc_$BIOCONDUCTOR_VERSION.sif"} \cr
-Gemini default: \code{"/packages/singularity/shared_cache/rbioc/vscode-rbioc_$BIOCONDUCTOR_VERSION.sif"}}
+Apollo default: \code{"/opt/singularity-images/rbioc/rbiocverse_$BIOCONDUCTOR_VERSION.sif"} \cr
+Gemini default: \code{"/packages/singularity/shared_cache/rbioc/rbiocverse_$BIOCONDUCTOR_VERSION.sif"} \cr
+Falls back to the legacy \code{vscode-rbioc_$BIOCONDUCTOR_VERSION.sif} in the
+same directory when no rbiocverse image exists for that version.}
 \item{hprcc.bind_dirs}{Directories to bind in the Singularity container. \cr
 Environment: \verb{$SINGULARITY_BIND} \cr
 Apollo default: \code{"/labs,/opt,/ref_genome,/run"} \cr
