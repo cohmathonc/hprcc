@@ -1,4 +1,67 @@
-# hprcc (development version)
+# hprcc 0.3.0
+
+## SLURM statuses are one finite, documented set (haemProcessR #380)
+
+`check_slurm_status()` returned `squeue`'s state raw and lower-cased
+(`"completing"`, `"configuring"`, `"completed"`, `"out_of_memory"`, ...),
+outside its documented return set, and its `sacct` mapping did not know
+`OUT_OF_MEMORY`, `NODE_FAIL`, `BOOT_FAIL`, `DEADLINE` or `PREEMPTED`, which
+sacct reports as their own strings rather than `FAILED`. Callers matching the
+documented set missed them: `get_result_path(wait = TRUE)` polled an
+OOM-killed job, or a finished job squeue still listed as `COMPLETED`, until
+`timeout`, and `dispatch_with_deps()` submitted downstream jobs with no
+dependency on an upstream that was still completing.
+
+* New `map_slurm_state()`: the one table from raw SLURM states to
+  `"pending"`, `"running"`, `"complete"`, `"failed"`, `"cancelled"`,
+  `"timeout"` or `"unknown"`, ported from haemProcessR's #194 fix. It handles
+  sacct's `"CANCELLED by <uid>"` and its truncated `"OUT_OF_ME+"`. A state not
+  in the table is `"unknown"` with a warning naming it, never a guess.
+  `?map_slurm_state` shows the full table.
+* `check_slurm_status()` maps both `squeue` and `sacct` answers through it,
+  asks sacct with `-P` so states arrive untruncated, and returns `"unknown"`
+  instead of erroring when the commands cannot run.
+* New `check_slurm_status_confirmed()` retries an `"unknown"` answer before
+  believing it, so a transient squeue/sacct failure is not read as a lost job.
+* New `latest_slurm_job_id()`: the newest `slurm-<id>.out` in a directory by
+  numeric ID. `run_slurm_job()` took the maximum as text, which picks
+  `slurm-9999999` over `slurm-10000000`.
+
+## Behaviour changes
+
+* `get_result_path(wait = TRUE)` aborts at once on `"failed"`, `"cancelled"`
+  or `"timeout"`, which now include OOM and the other terminal states. It
+  rides out `"unknown"` but aborts once it has lasted `unknown_timeout`
+  seconds (new argument, default 600) rather than waiting out `timeout`. A
+  result with an `NA` or empty `job_id` aborts at once, since there is no job
+  to poll.
+* `dispatch_with_deps()` checks upstream jobs with
+  `check_slurm_status_confirmed()` and aborts if one is still `"unknown"`.
+  Before, an unknown upstream matched no branch, so the downstream function
+  ran at once with no dependency.
+* `run_slurm_job()` confirms an existing job's status before deciding whether
+  to resubmit.
+
+## Coverage is reported in CI, not by Codecov
+
+The `test-coverage` check failed on every pull request: Codecov refused the
+upload ("Token required because branch is protected") and the repo has no
+token. The workflow now writes the coverage total and a per-file table to the
+job summary and keeps the HTML report as the `coverage-report` artifact; it
+fails only when a test fails. On each push to `main` the README coverage badge
+is refreshed from a `badges` branch, using the workflow's own token, so no
+secret is needed.
+
+## The default worker image is rbiocverse (#35)
+
+On apollo and gemini, with no `hprcc.singularity_container` option and no
+`SINGULARITY_CONTAINER`, the worker image is now
+`rbiocverse_$BIOCONDUCTOR_VERSION.sif`, the current standard image. It used to
+be `vscode-rbioc_$BIOCONDUCTOR_VERSION.sif`, a distinct and older image, so
+projects had to override the container to get the standard environment. The
+legacy name remains the fallback for versions with no rbiocverse image
+(3.17-3.19 on gemini), and a version with neither now warns. The option and
+environment variable keep their precedence.
 
 ## `inst/AGENTS.md` (#32)
 
