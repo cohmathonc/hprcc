@@ -63,6 +63,12 @@ legacy name remains the fallback for versions with no rbiocverse image
 (3.17-3.19 on gemini), and a version with neither now warns. The option and
 environment variable keep their precedence.
 
+## `inst/AGENTS.md` (#32)
+
+A short orientation file for agents that installs with the package, at
+`system.file("AGENTS.md", package = "hprcc")`. It lists the entry points and
+the gotchas that cost hours, and explains how to pin a version.
+
 # hprcc 0.2.6
 
 ## `slurm_tiers()` (#31)
